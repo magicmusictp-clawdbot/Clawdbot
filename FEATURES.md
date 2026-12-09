@@ -18,6 +18,15 @@ Musicista → PDF spartito (con un default, es. accordi, se per quel ruolo non c
 Alla **prima apertura di un link/QR condiviso** l'app chiede *"Sei cantante o musicista?"* e imposta
 il ruolo (poi modificabile nelle impostazioni). Questo è anche il fondamento della futura "modalità band".
 
+### Libreria collaborativa (si arricchisce coi contributi dei musicisti)
+Ogni musicista può allegare **il suo spartito** a un brano, taggato col suo ruolo. Condividendo e
+reimportando, i brani si **fondono** (merge) invece di duplicarsi: il repertorio "master" accumula
+gli spartiti di tutti i ruoli, così un **musicista sostituto** trova già pronte le risorse del suo ruolo.
+Perché la fusione funzioni tra dispositivi, ogni brano ha un **ID condiviso stabile** (match per ID,
+in alternativa per titolo+artista, senza duplicati). La riproduzione di brani e spartiti, una volta
+scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica* dei contributi in rete
+è parte del "sync" (Fase 3); la versione **manuale via AirDrop/file ottiene lo stesso risultato**.
+
 ## Fase 1 — FATTA ✅
 - Libreria con ricerca, salvata in locale (IndexedDB)
 - Visualizzazione accordi ChordPro, allineati alle sillabe
@@ -37,8 +46,12 @@ il ruolo (poi modificabile nelle impostazioni). Questo è anche il fondamento de
 3. ✅ **Tag + ordinamento** libreria (A→Z / artista / recenti; filtri per tag)
 4. ✅ **PDF / immagini** come parti di un brano (spartiti scansionati)
 5. **Import da OnSong** — *priorità per migrare le canzoni esistenti* (serve file di esempio) — DA FARE
-6. **Condivisione AirDrop** di brano/scaletta (con tutte le parti) — DA FARE
-7. **QR code** per passare uno show/scaletta ai colleghi — DA FARE
+6. **Condivisione + import-merge (AirDrop/file)** — DA FARE
+   - "＋ Aggiungi il mio spartito" rapido dal brano (per il ruolo Musicista)
+   - esporta/invia brano o scaletta con tutte le parti
+   - import **intelligente**: fonde i brani (match per ID o titolo+artista), niente duplicati → libreria arricchita
+   - **ID condiviso stabile** per i brani (groundwork del merge)
+7. **QR code** per passare uno show/scaletta ai colleghi (con richiesta ruolo alla prima apertura) — DA FARE
 
 ## Fase 3 — DA FARE (band, console & AI)
 8. **Modalità band** — "apri lo stesso brano su tutti, ciascuno nel suo formato".
