@@ -11,10 +11,13 @@ const state = {
   songs: [],
   setlists: [],
   query: '',
+  sort: 'title',       // title | artist | recent
+  tagFilter: null,     // tag attivo nel filtro libreria
   songId: null,
+  songViewKey: 'chords',
   setlistId: null,
   perform: null,
-  prefs: { theme: 'dark', fontSize: 20, chordColor: '', chordsVisible: true }
+  prefs: { theme: 'dark', fontSize: 20, chordColor: '', chordsVisible: true, role: null }
 };
 
 /* --------------------------- utilità -------------------------------- */
@@ -44,6 +47,48 @@ function savePrefs(){ db.setPref('prefs', state.prefs); }
 async function refreshData(){
   state.songs = await db.allSongs();
   state.setlists = await db.allSetlists();
+}
+
+/* ---------------- multi-parte: viste di un brano ---------------- */
+// Un brano = accordi (ChordPro, in song.body) + eventuali allegati in song.media:
+//   { id, role, kind:'image'|'pdf', name, mime, dataUrl }
+function songViews(song){
+  const views = [{ key:'chords', label:'Accordi', kind:'chordpro' }];
+  for (const m of (song.media || [])){
+    views.push({
+      key: m.id,
+      label: m.role || m.name || (m.kind === 'pdf' ? 'Spartito PDF' : 'Spartito'),
+      kind: m.kind, media: m
+    });
+  }
+  return views;
+}
+function defaultViewKey(song){
+  if (state.prefs.role === 'musicista'){
+    const score = (song.media || []).find(m => m.kind === 'image' || m.kind === 'pdf');
+    if (score) return score.id;
+  }
+  return 'chords';
+}
+function currentView(song){
+  const views = songViews(song);
+  return views.find(v => v.key === state.songViewKey) || views[0];
+}
+function readFileAsDataURL(file){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(file);
+  });
+}
+function parseTags(str){
+  return (str || '').split(',').map(t => t.trim()).filter(Boolean);
+}
+function allTags(){
+  const set = new Set();
+  for (const s of state.songs) for (const t of (s.tags || [])) set.add(t);
+  return [...set].sort((a,b) => a.localeCompare(b,'it',{sensitivity:'base'}));
 }
 
 /* --------------------- rendering foglio accordi --------------------- */
@@ -103,23 +148,40 @@ function topbar(title, right = ''){
 }
 
 /* ---- Libreria ---- */
-function renderLibrary(){
+function librarySongs(){
   const q = state.query.trim().toLowerCase();
-  const songs = q
-    ? state.songs.filter(s => (s.title||'').toLowerCase().includes(q) || (s.artist||'').toLowerCase().includes(q))
-    : state.songs;
-  let items = songs.map(s => `
-    <div class="card" data-open="${esc(s.id)}">
-      <div class="grow">
-        <div class="title">${esc(s.title || 'Senza titolo')}</div>
-        <div class="sub">${esc(s.artist || '—')}</div>
-      </div>
-      ${s.key ? `<span class="pill">${esc(s.key)}</span>` : ''}
-    </div>`).join('');
-  if (!songs.length){
-    items = `<div class="empty"><div class="big">🎵</div>
-      ${q ? 'Nessun risultato.' : 'Libreria vuota. Tocca <b>+ Nuovo</b> per aggiungere un brano,<br>oppure importa un backup dalle Impostazioni.'}</div>`;
-  }
+  let songs = state.songs.filter(s => {
+    if (state.tagFilter && !(s.tags || []).includes(state.tagFilter)) return false;
+    if (q && !((s.title||'').toLowerCase().includes(q) || (s.artist||'').toLowerCase().includes(q))) return false;
+    return true;
+  });
+  const cmp = {
+    title:  (a,b) => (a.title||'').localeCompare(b.title||'','it',{sensitivity:'base'}),
+    artist: (a,b) => (a.artist||'').localeCompare(b.artist||'','it',{sensitivity:'base'}) || (a.title||'').localeCompare(b.title||'','it'),
+    recent: (a,b) => (b.modified||0) - (a.modified||0)
+  }[state.sort] || null;
+  if (cmp) songs = [...songs].sort(cmp);
+  return songs;
+}
+function songCardHtml(s){
+  const badges = [];
+  if ((s.media||[]).some(m => m.kind==='pdf' || m.kind==='image')) badges.push('<span class="pill">📄 spartito</span>');
+  if (s.key) badges.push(`<span class="pill">${esc(s.key)}</span>`);
+  return `<div class="card" data-open="${esc(s.id)}">
+      <div class="grow"><div class="title">${esc(s.title||'Senza titolo')}</div>
+      <div class="sub">${esc(s.artist||'—')}${(s.tags&&s.tags.length)?' · '+s.tags.map(esc).join(', '):''}</div></div>
+      ${badges.join('')}</div>`;
+}
+function renderLibrary(){
+  const songs = librarySongs();
+  const tags = allTags();
+  const tagRow = tags.length ? `<div class="chips" id="tagrow">
+      <button class="chip ${state.tagFilter?'':'on'}" data-tag="">Tutti</button>
+      ${tags.map(t => `<button class="chip ${state.tagFilter===t?'on':''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}
+    </div>` : '';
+  const items = songs.length ? songs.map(songCardHtml).join('')
+    : `<div class="empty"><div class="big">🎵</div>
+       ${(state.query||state.tagFilter) ? 'Nessun risultato.' : 'Libreria vuota. Tocca <b>+ Nuovo</b> per aggiungere un brano,<br>oppure importa un backup dalle Impostazioni.'}</div>`;
   $app.innerHTML = topbar(`Clawdbot <span class="brand-dot">●</span>`,
     `<button class="btn ghost sq" data-go="setlists" title="Scalette">📋</button>
      <button class="btn ghost sq" data-go="settings" title="Impostazioni">⚙️</button>
@@ -127,28 +189,27 @@ function renderLibrary(){
     `<div class="content">
        <div class="searchbar">
          <input class="input" id="q" placeholder="Cerca per titolo o artista…" value="${esc(state.query)}">
+         <select class="input" id="sort" style="max-width:140px">
+           <option value="title" ${state.sort==='title'?'selected':''}>A → Z</option>
+           <option value="artist" ${state.sort==='artist'?'selected':''}>Artista</option>
+           <option value="recent" ${state.sort==='recent'?'selected':''}>Recenti</option>
+         </select>
        </div>
+       ${tagRow}
        <div class="list">${items}</div>
      </div>`;
 
   const qi = document.getElementById('q');
-  qi.oninput = () => { state.query = qi.value; const list = $app.querySelector('.list');
-    // ri-render solo la lista per non perdere il focus
-    renderLibraryList(list); };
+  qi.oninput = () => { state.query = qi.value; renderLibraryList($app.querySelector('.list')); };
+  document.getElementById('sort').onchange = e => { state.sort = e.target.value; renderLibraryList($app.querySelector('.list')); };
+  $app.querySelectorAll('[data-tag]').forEach(b => b.onclick = () => { state.tagFilter = b.dataset.tag || null; render(); });
   bindNav();
   $app.querySelectorAll('[data-open]').forEach(c => c.onclick = () => openSong(c.dataset.open));
   $app.querySelector('[data-new]').onclick = () => openEditor(null);
 }
 function renderLibraryList(list){
-  const q = state.query.trim().toLowerCase();
-  const songs = q
-    ? state.songs.filter(s => (s.title||'').toLowerCase().includes(q) || (s.artist||'').toLowerCase().includes(q))
-    : state.songs;
-  list.innerHTML = songs.length ? songs.map(s => `
-    <div class="card" data-open="${esc(s.id)}">
-      <div class="grow"><div class="title">${esc(s.title||'Senza titolo')}</div>
-      <div class="sub">${esc(s.artist||'—')}</div></div>
-      ${s.key ? `<span class="pill">${esc(s.key)}</span>` : ''}</div>`).join('')
+  const songs = librarySongs();
+  list.innerHTML = songs.length ? songs.map(songCardHtml).join('')
     : `<div class="empty">Nessun risultato.</div>`;
   list.querySelectorAll('[data-open]').forEach(c => c.onclick = () => openSong(c.dataset.open));
 }
@@ -157,23 +218,32 @@ function renderLibraryList(list){
 async function openSong(id){
   state.songId = id; state.view = 'song';
   state.currentSong = await db.getSong(id);
+  state.songViewKey = defaultViewKey(state.currentSong);
   render();
+}
+function mediaHtml(media){
+  if (media.kind === 'image')
+    return `<div class="media"><img src="${media.dataUrl}" alt="${esc(media.role||'spartito')}"></div>`;
+  return `<div class="media"><iframe src="${media.dataUrl}" title="${esc(media.role||'spartito')}"></iframe>
+    <a class="btn small" href="${media.dataUrl}" download="${esc(media.name||'spartito.pdf')}" style="margin-top:8px">Apri / scarica PDF</a></div>`;
+}
+function viewChips(song){
+  const views = songViews(song);
+  if (views.length < 2) return '';
+  return `<div class="chips viewchips">` + views.map(v =>
+    `<button class="chip ${state.songViewKey===v.key?'on':''}" data-view="${esc(v.key)}">${esc(v.label)}</button>`
+  ).join('') + `</div>`;
 }
 function renderSong(){
   const song = state.currentSong;
   if (!song){ state.view='library'; return render(); }
-  const { html, targetKey } = renderSheet(song);
+  const view = currentView(song);
+  const isChords = view.kind === 'chordpro';
   const t = song.transpose || 0, capo = song.capo || 0;
-  $app.innerHTML = topbar(
-    `<button class="btn ghost sq" data-go="library">‹</button>`,
-    `<button class="btn ghost sq" data-edit="1" title="Modifica">✏️</button>
-     <button class="btn primary small" data-perform="1">▶ Esegui</button>`) +
-   `<div class="content">
-     <div class="songhead">
-       <div class="t">${esc(song.title || 'Senza titolo')}</div>
-       ${song.artist ? `<div class="a">${esc(song.artist)}</div>` : ''}
-       ${song.bpm ? `<div class="tempo" id="tempoDot" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">♩ = ${song.bpm}</span></div>` : ''}
-     </div>
+  let body;
+  if (isChords){
+    const { html, targetKey } = renderSheet(song);
+    body = `
      <div class="controls">
        <div class="ctl"><span class="lbl">Tono</span>
          <button class="btn sq small" data-tr="-1">–</button>
@@ -189,21 +259,39 @@ function renderSong(){
        <div class="spacer" style="flex:1"></div>
        <button class="btn small" data-toggle-chords="1" aria-pressed="${state.prefs.chordsVisible}">${state.prefs.chordsVisible?'Accordi: ON':'Accordi: OFF'}</button>
      </div>
-     <div class="sheet ${state.prefs.chordsVisible?'':'chords-hidden'}">${html}</div>
+     <div class="sheet ${state.prefs.chordsVisible?'':'chords-hidden'}">${html}</div>`;
+  } else {
+    body = mediaHtml(view.media);
+  }
+  $app.innerHTML = topbar(
+    `<button class="btn ghost sq" data-go="library">‹</button>`,
+    `<button class="btn ghost sq" data-edit="1" title="Modifica">✏️</button>
+     <button class="btn primary small" data-perform="1">▶ Esegui</button>`) +
+   `<div class="content">
+     <div class="songhead">
+       <div class="t">${esc(song.title || 'Senza titolo')}</div>
+       ${song.artist ? `<div class="a">${esc(song.artist)}</div>` : ''}
+       ${song.bpm ? `<div class="tempo" id="tempoDot" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">♩ = ${song.bpm}</span></div>` : ''}
+     </div>
+     ${viewChips(song)}
+     ${body}
    </div>`;
   bindNav();
   $app.querySelector('[data-edit]').onclick = () => openEditor(song.id);
   $app.querySelector('[data-perform]').onclick = () => startPerform([song], 0);
-  $app.querySelector('[data-tr="-1"]').onclick = () => adjust('transpose', -1);
-  $app.querySelector('[data-tr="1"]').onclick = () => adjust('transpose', 1);
-  $app.querySelector('[data-capo="-1"]').onclick = () => adjust('capo', -1);
-  $app.querySelector('[data-capo="1"]').onclick = () => adjust('capo', 1);
-  $app.querySelector('[data-reset]').onclick = async () => {
-    song.transpose = 0; song.capo = 0; await db.putSong(song); render();
-  };
-  $app.querySelector('[data-toggle-chords]').onclick = () => {
-    state.prefs.chordsVisible = !state.prefs.chordsVisible; savePrefs(); render();
-  };
+  $app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.songViewKey = b.dataset.view; render(); });
+  if (isChords){
+    $app.querySelector('[data-tr="-1"]').onclick = () => adjust('transpose', -1);
+    $app.querySelector('[data-tr="1"]').onclick = () => adjust('transpose', 1);
+    $app.querySelector('[data-capo="-1"]').onclick = () => adjust('capo', -1);
+    $app.querySelector('[data-capo="1"]').onclick = () => adjust('capo', 1);
+    $app.querySelector('[data-reset]').onclick = async () => {
+      song.transpose = 0; song.capo = 0; await db.putSong(song); render();
+    };
+    $app.querySelector('[data-toggle-chords]').onclick = () => {
+      state.prefs.chordsVisible = !state.prefs.chordsVisible; savePrefs(); render();
+    };
+  }
   if (song.bpm){
     const tEl = $app.querySelector('#tempoDot');
     startPulse(tEl.querySelector('.dot'), song.bpm);
@@ -238,8 +326,23 @@ function startPulse(dot, bpm, durationMs = 15000){
 /* ---- Editor ---- */
 async function openEditor(id){
   state.view = 'editor';
-  state.editing = id ? await db.getSong(id) : { title:'', artist:'', key:'', body:'', capo:0, transpose:0 };
+  state.editing = id ? await db.getSong(id) : { title:'', artist:'', key:'', body:'', capo:0, transpose:0, tags:[], media:[] };
+  if (!state.editing.media) state.editing.media = [];
+  if (!state.editing.tags) state.editing.tags = [];
   render();
+}
+function mediaRowsHtml(){
+  const m = state.editing.media || [];
+  if (!m.length) return '<p class="hint">Nessuno spartito allegato.</p>';
+  return `<div class="list">` + m.map(x => `
+    <div class="card" style="cursor:default">
+      <span class="pill">${x.kind==='pdf'?'PDF':'IMG'}</span>
+      <div class="grow">
+        <input class="input small-input" data-mrole="${esc(x.id)}" value="${esc(x.role||'')}" placeholder="Ruolo (es. Sax, Basso)">
+        <div class="sub">${esc(x.name||'')}</div>
+      </div>
+      <button class="btn ghost sq small danger" data-mdel="${esc(x.id)}">✕</button>
+    </div>`).join('') + `</div>`;
 }
 function renderEditor(){
   const s = state.editing;
@@ -258,8 +361,12 @@ function renderEditor(){
        <label class="field" style="flex:1;min-width:90px"><span>BPM (tempo)</span>
          <input class="input" id="e-bpm" type="number" inputmode="numeric" placeholder="es. 120" value="${s.bpm || ''}"></label>
      </div>
-     <label class="field"><span>Artista</span>
-       <input class="input" id="e-artist" value="${esc(s.artist||'')}"></label>
+     <div class="row">
+       <label class="field" style="flex:2;min-width:180px"><span>Artista</span>
+         <input class="input" id="e-artist" value="${esc(s.artist||'')}"></label>
+       <label class="field" style="flex:2;min-width:180px"><span>Tag (separati da virgola)</span>
+         <input class="input" id="e-tags" placeholder="es. matrimonio, pop, italiano" value="${esc((s.tags||[]).join(', '))}"></label>
+     </div>
      <label class="field"><span>Testo con accordi (formato ChordPro: <code>[C]</code> davanti alla sillaba)</span>
        <textarea class="input" id="e-body" placeholder="Incolla qui testo e accordi e tocca «Auto-formatta».">${esc(s.body||'')}</textarea>
      </label>
@@ -267,8 +374,12 @@ function renderEditor(){
        <button class="btn" data-auto="1">✨ Auto-formatta accordi</button>
        <span class="hint" style="flex:1;min-width:150px">Trasforma «accordi sopra il testo» nel formato con <code>[accordi]</code> incorporati.</span>
      </div>
+     <div class="sep"></div>
+     <h2 style="font-size:17px">Spartiti / allegati (PDF o immagini)</h2>
+     <p class="hint">Aggiungi la versione per gli altri strumenti (es. il PDF del sax). Chi ha ruolo «Musicista» la vedrà di default.</p>
+     <div id="mediarows">${mediaRowsHtml()}</div>
+     <div class="row"><button class="btn" data-addmedia="1">＋ Aggiungi spartito</button></div>
    </div>`;
-  document.getElementById('importFile'); // noop
   $app.querySelector('[data-cancel]').onclick = () => { state.view = s.id?'song':'library'; if(s.id){ openSong(s.id);} else render(); };
   $app.querySelector('[data-save]').onclick = saveEditor;
   $app.querySelector('[data-auto]').onclick = () => {
@@ -276,12 +387,55 @@ function renderEditor(){
     ta.value = autoFormat(ta.value);
     toast('Accordi formattati');
   };
+  $app.querySelector('[data-addmedia]').onclick = () => document.getElementById('mediaFile').click();
+  const mf = document.getElementById('mediaFile');
+  mf.onchange = async () => {
+    const files = [...mf.files]; mf.value = '';
+    if (!files.length) return;
+    syncEditorFields();
+    for (const f of files){
+      try {
+        const dataUrl = await readFileAsDataURL(f);
+        state.editing.media.push({
+          id: db.uid(),
+          role: '',
+          kind: f.type === 'application/pdf' ? 'pdf' : 'image',
+          name: f.name, mime: f.type, dataUrl
+        });
+      } catch(e){ alert('File non leggibile: ' + f.name); }
+    }
+    render();
+    toast(files.length === 1 ? 'Spartito aggiunto' : files.length + ' spartiti aggiunti');
+  };
+  bindMediaRows();
   const del = $app.querySelector('[data-del]');
   if (del) del.onclick = async () => {
     if (!confirm('Eliminare questo brano?')) return;
     await db.deleteSong(s.id); await refreshData();
     state.view = 'library'; render(); toast('Brano eliminato');
   };
+}
+// Legge i campi del form nello stato (serve prima di un re-render dell'editor)
+function syncEditorFields(){
+  const s = state.editing;
+  const g = id => document.getElementById(id);
+  if (g('e-title')) s.title = g('e-title').value;
+  if (g('e-artist')) s.artist = g('e-artist').value;
+  if (g('e-key')) s.key = g('e-key').value;
+  if (g('e-tags')) s.tags = parseTags(g('e-tags').value);
+  if (g('e-body')) s.body = g('e-body').value;
+  if (g('e-bpm')){ const v = parseInt(g('e-bpm').value,10); s.bpm = (Number.isFinite(v)&&v>0)?v:s.bpm; }
+}
+function bindMediaRows(){
+  $app.querySelectorAll('[data-mrole]').forEach(inp => inp.oninput = () => {
+    const m = state.editing.media.find(x => x.id === inp.dataset.mrole);
+    if (m) m.role = inp.value;
+  });
+  $app.querySelectorAll('[data-mdel]').forEach(b => b.onclick = () => {
+    syncEditorFields();
+    state.editing.media = state.editing.media.filter(x => x.id !== b.dataset.mdel);
+    render();
+  });
 }
 async function saveEditor(){
   const s = state.editing;
@@ -291,6 +445,7 @@ async function saveEditor(){
   s.title = document.getElementById('e-title').value.trim() || parsed.meta.title || 'Senza titolo';
   s.artist = document.getElementById('e-artist').value.trim() || parsed.meta.artist || '';
   s.key = document.getElementById('e-key').value.trim() || parsed.meta.key || '';
+  s.tags = parseTags(document.getElementById('e-tags').value);
   const bpmv = parseInt(document.getElementById('e-bpm').value, 10);
   s.bpm = (Number.isFinite(bpmv) && bpmv > 0) ? bpmv : (parseInt(parsed.meta.tempo, 10) || null);
   if (s.capo == null) s.capo = parsed.meta.capo ? parseInt(parsed.meta.capo,10)||0 : 0;
@@ -403,10 +558,23 @@ function startPerform(list, index){
   buildPerform();
   document.addEventListener('keydown', performKey, true);
 }
+function performViewFor(song){
+  // Il brano aperto usa la vista scelta a schermo; gli altri della scaletta
+  // usano la vista predefinita del ruolo (così il sax vede il suo spartito).
+  const key = (song.id === state.songId) ? state.songViewKey : defaultViewKey(song);
+  const views = songViews(song);
+  return views.find(v => v.key === key) || views[0];
+}
 function buildPerform(){
   const p = state.perform;
   const song = p.list[p.index];
-  const { html, targetKey } = renderSheet(song);
+  const view = performViewFor(song);
+  let content, targetKey = '';
+  if (view.kind === 'chordpro'){
+    const r = renderSheet(song); content = `<div class="sheet">${r.html}</div>`; targetKey = r.targetKey;
+  } else {
+    content = mediaHtml(view.media);
+  }
   if (performEl) performEl.remove();
   performEl = document.createElement('div');
   performEl.className = 'perform';
@@ -419,7 +587,7 @@ function buildPerform(){
       <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
     </div>
     <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
-      <div class="sheet">${html}</div>
+      ${content}
     </div>
     <div class="pbar" style="border-top:1px solid var(--border);border-bottom:0">
       <button class="btn ghost sq" id="p-prev" ${p.index===0?'disabled':''}>‹ Prec</button>
@@ -498,6 +666,12 @@ function renderSettings(){
   $app.innerHTML = topbar(
     `<button class="btn ghost sq" data-go="library">‹</button> Impostazioni`) +
    `<div class="content">
+     <label class="field"><span>Il mio ruolo (cosa aprire di default)</span>
+       <div class="seg" id="role">
+         <button data-role="cantante" aria-pressed="${p.role==='cantante'}">🎤 Cantante → accordi</button>
+         <button data-role="musicista" aria-pressed="${p.role==='musicista'}">🎷 Musicista → spartito</button>
+       </div>
+     </label>
      <label class="field"><span>Tema</span>
        <div class="seg" id="theme">
          <button data-theme="light" aria-pressed="${p.theme==='light'}">Chiaro</button>
@@ -524,6 +698,9 @@ function renderSettings(){
      <p class="hint">Brani in libreria: <b>${state.songs.length}</b> · Scalette: <b>${state.setlists.length}</b></p>
    </div>`;
   bindNav();
+  $app.querySelectorAll('#role button').forEach(b => b.onclick = () => {
+    p.role = b.dataset.role; savePrefs(); render();
+  });
   $app.querySelectorAll('#theme button').forEach(b => b.onclick = () => {
     p.theme = b.dataset.theme; savePrefs(); render();
   });
@@ -561,6 +738,26 @@ function setupImport(){
   };
 }
 
+/* ---- Scelta ruolo alla prima apertura ---- */
+function askRole(){
+  const ov = document.createElement('div');
+  ov.className = 'perform';
+  ov.style.justifyContent = 'center';
+  ov.innerHTML = `<div style="margin:auto;max-width:420px;padding:28px;text-align:center">
+     <div style="font-size:46px;margin-bottom:8px">🎼</div>
+     <h2 style="margin:0 0 6px">Come usi Clawdbot?</h2>
+     <p class="hint" style="margin-bottom:22px">Scegli cosa aprire di default. Potrai cambiarlo nelle Impostazioni.</p>
+     <div class="row" style="justify-content:center">
+       <button class="btn primary" data-r="cantante" style="min-width:150px">🎤 Cantante<br><small>testo + accordi</small></button>
+       <button class="btn" data-r="musicista" style="min-width:150px">🎷 Musicista<br><small>PDF / spartito</small></button>
+     </div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+    state.prefs.role = b.dataset.r; savePrefs(); ov.remove();
+    if (state.view === 'song') { state.songViewKey = defaultViewKey(state.currentSong); render(); }
+  });
+}
+
 /* ------------------------------ nav --------------------------------- */
 function bindNav(){
   $app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { state.view = b.dataset.go; render(); });
@@ -595,6 +792,7 @@ async function init(){
   await refreshData();
   setupImport();
   render();
+  if (!state.prefs.role) askRole();
 
   if ('serviceWorker' in navigator){
     try { await navigator.serviceWorker.register('./sw.js'); } catch(e){ /* offline fallback non critico */ }

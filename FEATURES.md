@@ -31,13 +31,14 @@ il ruolo (poi modificabile nelle impostazioni). Questo è anche il fondamento de
 - Backup: esporta/importa file
 
 ## Fase 2 — DA FARE (migrazione & organizzazione)
-1. **Brano multi-parte + "Il mio ruolo"** (fondamento modalità band)
-2. **Ruolo Cantante/Musicista** + scelta all'apertura del link condiviso (default testo-accordi vs PDF)
-3. **Tag + ordinamento** libreria (titolo / artista / recenti; filtri per tag)
-4. **PDF / immagini** come parti di un brano (spartiti scansionati)
-5. **Import da OnSong** — *priorità per migrare le canzoni esistenti* (serve file di esempio)
-6. **Condivisione AirDrop** di brano/scaletta (con tutte le parti)
-7. **QR code** per passare uno show/scaletta ai colleghi
+1. ✅ **Brano multi-parte + "Il mio ruolo"** (fondamento modalità band) — accordi + spartiti, schede per scegliere la vista
+2. ✅ **Ruolo Cantante/Musicista** — scelta al primo avvio, default accordi vs spartito, modificabile in Impostazioni
+   *(la richiesta del ruolo direttamente dal link/QR arriva insieme al QR, punto 7)*
+3. ✅ **Tag + ordinamento** libreria (A→Z / artista / recenti; filtri per tag)
+4. ✅ **PDF / immagini** come parti di un brano (spartiti scansionati)
+5. **Import da OnSong** — *priorità per migrare le canzoni esistenti* (serve file di esempio) — DA FARE
+6. **Condivisione AirDrop** di brano/scaletta (con tutte le parti) — DA FARE
+7. **QR code** per passare uno show/scaletta ai colleghi — DA FARE
 
 ## Fase 3 — DA FARE (band, console & AI)
 8. **Modalità band** — "apri lo stesso brano su tutti, ciascuno nel suo formato".
