@@ -119,6 +119,17 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .pair .lyric{ font-size:var(--lyric-size); line-height:1.25; white-space:pre; }
 .chords-hidden .pair .chord{ display:none; }
 
+/* ---- Pulsazione del tempo (tondino BPM) ---- */
+.tempo{ display:inline-flex; align-items:center; gap:9px; margin-top:10px; cursor:pointer; user-select:none; }
+.perform .tempo{ margin-top:0; }
+.tempo .dot{
+  width:18px; height:18px; border-radius:50%; background:var(--accent);
+  opacity:.35; transform:scale(1); flex:0 0 auto;
+}
+.tempo .dot.beat{ animation:beatpulse var(--beatdur,400ms) ease-out; }
+@keyframes beatpulse{ 0%{ transform:scale(1.75); opacity:1; } 100%{ transform:scale(1); opacity:.35; } }
+.tempo .bpmlbl{ font-size:14px; font-weight:800; color:var(--muted); font-variant-numeric:tabular-nums; }
+
 /* ---- Modalità esecuzione (palco) ---- */
 .perform{
   position:fixed; inset:0; z-index:100; background:var(--bg); color:var(--text);

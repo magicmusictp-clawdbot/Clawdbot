@@ -88,6 +88,7 @@ function renderSheet(song){
 /* ------------------------------ viste ------------------------------- */
 function render(){
   applyPrefs();
+  stopPulse();
   if (state.view === 'library') return renderLibrary();
   if (state.view === 'song') return renderSong();
   if (state.view === 'editor') return renderEditor();
@@ -171,6 +172,7 @@ function renderSong(){
      <div class="songhead">
        <div class="t">${esc(song.title || 'Senza titolo')}</div>
        ${song.artist ? `<div class="a">${esc(song.artist)}</div>` : ''}
+       ${song.bpm ? `<div class="tempo" id="tempoDot" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">♩ = ${song.bpm}</span></div>` : ''}
      </div>
      <div class="controls">
        <div class="ctl"><span class="lbl">Tono</span>
@@ -202,6 +204,11 @@ function renderSong(){
   $app.querySelector('[data-toggle-chords]').onclick = () => {
     state.prefs.chordsVisible = !state.prefs.chordsVisible; savePrefs(); render();
   };
+  if (song.bpm){
+    const tEl = $app.querySelector('#tempoDot');
+    startPulse(tEl.querySelector('.dot'), song.bpm);
+    tEl.onclick = () => startPulse(tEl.querySelector('.dot'), song.bpm);
+  }
 }
 async function adjust(field, delta){
   const song = state.currentSong;
@@ -209,6 +216,23 @@ async function adjust(field, delta){
   if (field === 'capo') song.capo = Math.max(0, Math.min(11, song.capo));
   await db.putSong(song);
   render();
+}
+
+/* ---- Pulsazione del tempo (tondino che batte il BPM per ~15s) ---- */
+let pulseInterval = null, pulseTimeout = null;
+function stopPulse(){
+  if (pulseInterval){ clearInterval(pulseInterval); pulseInterval = null; }
+  if (pulseTimeout){ clearTimeout(pulseTimeout); pulseTimeout = null; }
+}
+function startPulse(dot, bpm, durationMs = 15000){
+  stopPulse();
+  if (!dot || !bpm) return;
+  const beat = Math.max(200, Math.round(60000 / bpm));
+  dot.style.setProperty('--beatdur', Math.min(Math.round(beat * 0.85), 420) + 'ms');
+  const fire = () => { dot.classList.remove('beat'); void dot.offsetWidth; dot.classList.add('beat'); };
+  fire();
+  pulseInterval = setInterval(fire, beat);
+  pulseTimeout = setTimeout(() => { stopPulse(); dot.classList.remove('beat'); }, durationMs);
 }
 
 /* ---- Editor ---- */
@@ -231,6 +255,8 @@ function renderEditor(){
          <input class="input" id="e-title" value="${esc(s.title)}"></label>
        <label class="field" style="flex:1;min-width:90px"><span>Tonalità</span>
          <input class="input" id="e-key" placeholder="es. G, Am" value="${esc(s.key)}"></label>
+       <label class="field" style="flex:1;min-width:90px"><span>BPM (tempo)</span>
+         <input class="input" id="e-bpm" type="number" inputmode="numeric" placeholder="es. 120" value="${s.bpm || ''}"></label>
      </div>
      <label class="field"><span>Artista</span>
        <input class="input" id="e-artist" value="${esc(s.artist||'')}"></label>
@@ -265,6 +291,8 @@ async function saveEditor(){
   s.title = document.getElementById('e-title').value.trim() || parsed.meta.title || 'Senza titolo';
   s.artist = document.getElementById('e-artist').value.trim() || parsed.meta.artist || '';
   s.key = document.getElementById('e-key').value.trim() || parsed.meta.key || '';
+  const bpmv = parseInt(document.getElementById('e-bpm').value, 10);
+  s.bpm = (Number.isFinite(bpmv) && bpmv > 0) ? bpmv : (parseInt(parsed.meta.tempo, 10) || null);
   if (s.capo == null) s.capo = parsed.meta.capo ? parseInt(parsed.meta.capo,10)||0 : 0;
   await db.putSong(s);
   await refreshData();
@@ -387,6 +415,7 @@ function buildPerform(){
       <button class="btn ghost sq" id="p-exit">✕</button>
       <div class="pt">${esc(song.title||'Senza titolo')}${targetKey?` · <span class="keytag">${esc(targetKey)}</span>`:''}</div>
       ${p.list.length>1?`<span class="posbadge">${p.index+1}/${p.list.length}</span>`:''}
+      ${song.bpm?`<span class="tempo" id="p-tempo" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">${song.bpm}</span></span>`:''}
       <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
     </div>
     <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
@@ -402,6 +431,11 @@ function buildPerform(){
   performEl.querySelector('#p-prev').onclick = () => gotoSong(-1);
   performEl.querySelector('#p-next').onclick = () => gotoSong(+1);
   performEl.querySelector('#p-auto').onclick = toggleAutoscroll;
+  if (song.bpm){
+    const tEl = performEl.querySelector('#p-tempo');
+    startPulse(tEl.querySelector('.dot'), song.bpm);
+    tEl.onclick = () => startPulse(tEl.querySelector('.dot'), song.bpm);
+  }
   updateSpeedLabel();
 }
 function updateSpeedLabel(){
@@ -442,6 +476,7 @@ function startAutoscroll(){
 function stopAutoscroll(){ if (autoscrollTimer){ clearInterval(autoscrollTimer); autoscrollTimer = null; } }
 function closePerform(){
   stopAutoscroll();
+  stopPulse();
   document.removeEventListener('keydown', performKey, true);
   if (performEl){ performEl.remove(); performEl = null; }
   state.perform = null;
@@ -535,7 +570,7 @@ function bindNav(){
 async function seedIfEmpty(){
   if (await db.count() > 0) return;
   const samples = [
-    { title:'Amazing Grace', artist:'Tradizionale', key:'G',
+    { title:'Amazing Grace', artist:'Tradizionale', key:'G', bpm:72,
       body:`{key: G}
 {soc}
 [G]Amazing [G7]grace how [C]sweet the [G]sound
@@ -543,7 +578,7 @@ That saved a [G]wretch like [D]me
 I [G]once was [G7]lost but [C]now am [G]found
 Was [G]blind but [D]now I [G]see
 {eoc}` },
-    { title:'Esempio — Giro di Do', artist:'Clawdbot', key:'C',
+    { title:'Esempio — Giro di Do', artist:'Clawdbot', key:'C', bpm:120,
       body:`{c: Ritornello}
 [C]Questo è un e[G]sempio di [Am]come appaiono gli ac[F]cordi
 [C]sopra le pa[G]role, prova a tras[F]porre e usare il [C]capo.` }
