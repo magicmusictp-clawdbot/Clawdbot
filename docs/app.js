@@ -1,8 +1,9 @@
 /* =========================================================================
-   app.js — Clawdbot: libreria accordi, scalette, modalità palco. Offline.
+   app.js — OFFsong: libreria accordi, scalette, modalità palco. Offline.
    ========================================================================= */
 import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong, importText } from './chordpro.js';
 import * as db from './db.js';
+import qrcode from './vendor/qrcode.js';
 
 const $app = document.getElementById('app');
 
@@ -182,7 +183,7 @@ function renderLibrary(){
   const items = songs.length ? songs.map(songCardHtml).join('')
     : `<div class="empty"><div class="big">🎵</div>
        ${(state.query||state.tagFilter) ? 'Nessun risultato.' : 'Libreria vuota. Tocca <b>+ Nuovo</b> per aggiungere un brano,<br>oppure importa un backup dalle Impostazioni.'}</div>`;
-  $app.innerHTML = topbar(`Clawdbot <span class="brand-dot">●</span>`,
+  $app.innerHTML = topbar(`OFFsong <span class="brand-dot">●</span>`,
     `<button class="btn ghost sq" data-go="setlists" title="Scalette">📋</button>
      <button class="btn ghost sq" data-go="settings" title="Impostazioni">⚙️</button>
      <button class="btn primary small" data-new="1">+ Nuovo</button>`) +
@@ -273,12 +274,18 @@ function renderSong(){
        ${song.artist ? `<div class="a">${esc(song.artist)}</div>` : ''}
        ${song.bpm ? `<div class="tempo" id="tempoDot" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">♩ = ${song.bpm}</span></div>` : ''}
      </div>
+     <div class="row songacts">
+       <button class="btn small ghost" data-share="1">⤴ Condividi</button>
+       <button class="btn small ghost" data-addscore="1">＋ Aggiungi il mio spartito</button>
+     </div>
      ${viewChips(song)}
      ${body}
    </div>`;
   bindNav();
   $app.querySelector('[data-edit]').onclick = () => openEditor(song.id);
   $app.querySelector('[data-perform]').onclick = () => startPerform([song], 0);
+  $app.querySelector('[data-share]').onclick = () => shareSongMenu(song);
+  $app.querySelector('[data-addscore]').onclick = () => { _pendingScoreSong = song; document.getElementById('scoreFile').click(); };
   $app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.songViewKey = b.dataset.view; render(); });
   if (isChords){
     $app.querySelector('[data-tr="-1"]').onclick = () => adjust('transpose', -1);
@@ -516,10 +523,13 @@ function renderSetlist(){
     `<div class="content"><div class="list">${rows}</div>
        <div class="sep"></div>
        <div class="row"><button class="btn ghost danger small" data-delsl="1">Elimina scaletta</button>
-       <button class="btn ghost small" data-rensl="1">Rinomina</button></div>
+       <button class="btn ghost small" data-rensl="1">Rinomina</button>
+       <button class="btn ghost small" data-sharesl="1" ${songs.length?'':'disabled'}>⤴ Condividi</button></div>
      </div>`;
   bindNav();
   $app.querySelector('[data-run]').onclick = () => startPerform(songs, 0);
+  if (songs.length) $app.querySelector('[data-sharesl]').onclick = () =>
+    shareSongsFile(songs, [{ name: sl.name, songIds: sl.songIds }], 'scaletta-' + sl.name);
   $app.querySelector('[data-add]').onclick = () => showAddPicker(sl);
   $app.querySelectorAll('[data-up]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.up, -1));
   $app.querySelectorAll('[data-down]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.down, +1));
@@ -708,6 +718,13 @@ function renderSettings(){
      <p class="hint">Da OnSong esporta i brani in <b>ChordPro</b> e importali qui (puoi selezionarne molti in una volta). Riconosce sezioni, tonalità e artista.</p>
      <div class="row"><button class="btn" id="impsong">🎼 Importa file ChordPro</button></div>
      <div class="sep"></div>
+     <h2 style="font-size:17px">Condividi con i colleghi</h2>
+     <p class="hint">Invia il tuo repertorio (con gli spartiti) via <b>AirDrop</b> o File, oppure <b>unisci</b> quello che ti mandano. I brani uguali non vengono duplicati: si <b>arricchiscono</b> (es. si aggiunge il PDF del sax).</p>
+     <div class="row">
+       <button class="btn" id="shareall">⤴ Condividi tutta la libreria</button>
+       <button class="btn" id="mergein">⬇︎ Unisci da un collega</button>
+     </div>
+     <div class="sep"></div>
      <h2 style="font-size:17px">Backup (consigliato)</h2>
      <p class="hint">Tutti i brani sono salvati <b>sul tuo iPad</b>. Esporta ogni tanto un file di backup da tenere in File o su Google Drive.</p>
      <div class="row">
@@ -736,13 +753,15 @@ function renderSettings(){
   document.getElementById('exp').onclick = doExport;
   document.getElementById('imp').onclick = () => document.getElementById('importFile').click();
   document.getElementById('impsong').onclick = () => document.getElementById('songFile').click();
+  document.getElementById('shareall').onclick = () => shareSongsFile(state.songs, state.setlists, 'repertorio-offsong');
+  document.getElementById('mergein').onclick = () => document.getElementById('shareFile').click();
 }
 async function doExport(){
   const data = await db.exportAll();
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = `clawdbot-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.href = url; a.download = `offsong-backup-${new Date().toISOString().slice(0,10)}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast('Backup esportato');
@@ -761,6 +780,162 @@ function setupImport(){
   };
 }
 
+/* ============ Condivisione, QR e merge (libreria collaborativa) ============ */
+let _pendingScoreSong = null;
+
+function appBaseUrl(){ return location.origin + location.pathname; }
+function b64enc(str){ return btoa(unescape(encodeURIComponent(str))); }
+function b64dec(b64){ return decodeURIComponent(escape(atob(b64))); }
+function safeName(s){ return ((s||'offsong').replace(/[^\w\-]+/g,'_').slice(0,40)) || 'offsong'; }
+
+// Pacchetto condivisibile: mantiene shareId, parti e spartiti.
+function shareBundle(songs, setlists = []){
+  const clean = songs.map(s => {
+    const c = JSON.parse(JSON.stringify(s));
+    delete c.transpose;   // la trasposizione è una preferenza locale
+    return c;
+  });
+  return { app:'offsong', kind:'share', format:1,
+           exported:new Date().toISOString(), songs: clean, setlists };
+}
+
+// Condivide brani (+ eventuali setlist): apre il foglio Condividi (AirDrop) o scarica il file.
+async function shareSongsFile(songs, setlists, baseName){
+  const json = JSON.stringify(shareBundle(songs, setlists || []), null, 2);
+  const fname = safeName(baseName) + '.offsong.json';
+  try {
+    const file = new File([json], fname, { type:'application/json' });
+    if (navigator.canShare && navigator.canShare({ files:[file] })){
+      await navigator.share({ files:[file], title:'OFFsong', text:'Repertorio OFFsong' });
+      return;
+    }
+  } catch(e){ if (e && e.name === 'AbortError') return; }
+  const url = URL.createObjectURL(new Blob([json], { type:'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = fname;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('File creato — invialo via AirDrop o File');
+}
+
+// Link per un singolo brano (solo testo/accordi; gli spartiti non entrano nel link/QR).
+function songLink(song){
+  const compact = { v:1, sid:song.shareId||'', t:song.title||'', a:song.artist||'',
+    k:song.key||'', b:song.bpm||null, c:song.capo||0, tg:song.tags||[], body:song.body||'' };
+  return appBaseUrl() + '#song=' + encodeURIComponent(b64enc(JSON.stringify(compact)));
+}
+
+function qrSvg(qr, px){
+  const n = qr.getModuleCount(), quiet = 4, total = n + quiet*2;
+  let d = '';
+  for (let r=0;r<n;r++) for (let c=0;c<n;c++)
+    if (qr.isDark(r,c)) d += `M${c+quiet} ${r+quiet}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${total}" height="${total}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
+function showQR(song){
+  const link = songLink(song);
+  let qr = null;
+  for (const ec of ['M','L']){
+    try { const q = qrcode(0, ec); q.addData(link); q.make(); qr = q; break; }
+    catch(e){ /* brano lungo: riprova con correzione più bassa */ }
+  }
+  if (!qr){ alert('Questo brano è troppo lungo per il QR.\nUsa «File (AirDrop)» per condividerlo.'); return; }
+  const ov = openSheet('QR del brano', '', `
+     <div class="qrwrap">${qrSvg(qr, 280)}</div>
+     <p class="hint" style="text-align:center">Fai inquadrare il codice con la <b>fotocamera</b> del collega: aprirà il brano in OFFsong (serve la app installata, o rete solo la prima volta).</p>
+     <div class="row" style="justify-content:center">
+       <button class="btn" data-copy="1">🔗 Copia link</button>
+     </div>`);
+  ov.querySelector('[data-copy]').onclick = () => copyText(link);
+}
+
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); toast('Link copiato'); return; }
+  catch(e){ /* fallback */ }
+  const ta=document.createElement('textarea'); ta.value=text;
+  ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta);
+  ta.select(); try { document.execCommand('copy'); toast('Link copiato'); } catch(_){ toast('Copia manuale'); }
+  ta.remove();
+}
+
+// Foglio modale generico.
+function openSheet(title, subtitle, innerHtml){
+  const ov = document.createElement('div');
+  ov.className = 'sheetov';
+  ov.innerHTML = `<div class="sheetbox">
+     <div class="sheethead"><b>${esc(title)}</b>
+       <button class="btn ghost sq small" data-x="1">✕</button></div>
+     ${subtitle?`<p class="hint">${esc(subtitle)}</p>`:''}
+     ${innerHtml}</div>`;
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.querySelector('[data-x]').onclick = () => ov.remove();
+  document.body.appendChild(ov);
+  return ov;
+}
+
+// Menu "Condividi" per un brano.
+function shareSongMenu(song){
+  const hasBody = !!(song.body||'').trim();
+  const ov = openSheet('Condividi «'+(song.title||'brano')+'»',
+    'Scegli come condividerlo con i colleghi.', `
+     <div class="menu">
+       <button class="btn" data-m="file">📎 File (AirDrop / File) — include gli spartiti</button>
+       <button class="btn" data-m="qr" ${hasBody?'':'disabled'}>⬛ QR (solo testo e accordi)</button>
+       <button class="btn" data-m="link" ${hasBody?'':'disabled'}>🔗 Copia link</button>
+     </div>`);
+  ov.querySelector('[data-m="file"]').onclick = () => { ov.remove(); shareSongsFile([song], [], song.title); };
+  if (hasBody){
+    ov.querySelector('[data-m="qr"]').onclick = () => { ov.remove(); showQR(song); };
+    ov.querySelector('[data-m="link"]').onclick = () => { ov.remove(); copyText(songLink(song)); };
+  }
+}
+
+// Import "unisci" da collega: brani + setlist, senza doppioni.
+function setupShareImport(){
+  const inp = document.getElementById('shareFile');
+  if (!inp) return;
+  inp.onchange = async () => {
+    const file = inp.files[0]; inp.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const r = await db.mergeBundle(data);
+      await refreshData(); render();
+      const parts = [];
+      if (r.created) parts.push(r.created + ' nuovi');
+      if (r.enriched) parts.push(r.enriched + ' arricchiti');
+      if (r.duplicates) parts.push(r.duplicates + ' già presenti');
+      toast('Unione: ' + (parts.join(' · ') || 'niente da aggiungere'));
+    } catch(e){ alert('File non valido: ' + e.message); }
+  };
+}
+
+// "Aggiungi il mio spartito" dal brano aperto.
+function setupScoreImport(){
+  const inp = document.getElementById('scoreFile');
+  if (!inp) return;
+  inp.onchange = async () => {
+    const files = [...inp.files]; inp.value = '';
+    const song = _pendingScoreSong; _pendingScoreSong = null;
+    if (!files.length || !song) return;
+    const suggest = state.prefs.role === 'cantante' ? 'Voce' : '';
+    const role = (prompt('Per quale strumento/ruolo è questo spartito? (es. Sax, Basso, Voce)', suggest) || '').trim();
+    song.media = song.media || [];
+    for (const f of files){
+      try {
+        const dataUrl = await readFileAsDataURL(f);
+        song.media.push({ id: db.uid(), role,
+          kind: f.type === 'application/pdf' ? 'pdf' : 'image',
+          name: f.name, mime: f.type, dataUrl });
+      } catch(e){ alert('File non leggibile: ' + f.name); }
+    }
+    await db.putSong(song);
+    await refreshData();
+    openSong(song.id);
+    toast('Spartito aggiunto al brano');
+  };
+}
+
 /* ---- Scelta ruolo alla prima apertura ---- */
 function askRole(){
   const ov = document.createElement('div');
@@ -768,7 +943,7 @@ function askRole(){
   ov.style.justifyContent = 'center';
   ov.innerHTML = `<div style="margin:auto;max-width:420px;padding:28px;text-align:center">
      <div style="font-size:46px;margin-bottom:8px">🎼</div>
-     <h2 style="margin:0 0 6px">Come usi Clawdbot?</h2>
+     <h2 style="margin:0 0 6px">Come usi OFFsong?</h2>
      <p class="hint" style="margin-bottom:22px">Scegli cosa aprire di default. Potrai cambiarlo nelle Impostazioni.</p>
      <div class="row" style="justify-content:center">
        <button class="btn primary" data-r="cantante" style="min-width:150px">🎤 Cantante<br><small>testo + accordi</small></button>
@@ -782,9 +957,27 @@ function askRole(){
 }
 
 // Importa un brano passato via URL: #import=<testo urlencoded>
-// (usato dalla scorciatoia iOS "Importa in Clawdbot" dal menu Condividi).
+// (usato dalla scorciatoia iOS "Importa in OFFsong" dal menu Condividi).
 async function importFromUrl(){
   const h = location.hash || '';
+  // Formato strutturato (QR / link): #song=<base64 JSON>
+  const ms = h.match(/[#&]song=([^&]+)/);
+  if (ms){
+    try {
+      const compact = JSON.parse(b64dec(decodeURIComponent(ms[1])));
+      history.replaceState(null, '', location.pathname + location.search);
+      const res = await db.mergeSong({
+        shareId: compact.sid || undefined,
+        title: compact.t || 'Nuovo brano', artist: compact.a || '',
+        key: compact.k || '', bpm: compact.b || null, capo: compact.c || 0, transpose: 0,
+        tags: compact.tg || [], media: [], body: compact.body || ''
+      });
+      await refreshData();
+      openSong(res.song.id);
+      toast(res.action === 'created' ? 'Brano aggiunto dal QR' : 'Brano già presente (aggiornato)');
+      return;
+    } catch(e){ /* non valido: provo il formato testo */ }
+  }
   const m = h.match(/[#&]import=([^&]+)/);
   if (!m) return;
   let txt = '';
@@ -848,7 +1041,7 @@ That saved a [G]wretch like [D]me
 I [G]once was [G7]lost but [C]now am [G]found
 Was [G]blind but [D]now I [G]see
 {eoc}` },
-    { title:'Esempio — Giro di Do', artist:'Clawdbot', key:'C', bpm:120,
+    { title:'Esempio — Giro di Do', artist:'OFFsong', key:'C', bpm:120,
       body:`{c: Ritornello}
 [C]Questo è un e[G]sempio di [Am]come appaiono gli ac[F]cordi
 [C]sopra le pa[G]role, prova a tras[F]porre e usare il [C]capo.` }
@@ -865,8 +1058,12 @@ async function init(){
   await refreshData();
   setupImport();
   setupSongImport();
+  setupShareImport();
+  setupScoreImport();
   render();
   await importFromUrl();
+  // Se l'app è già aperta e si apre un link #song=/#import=, importa senza ricaricare.
+  window.addEventListener('hashchange', () => { importFromUrl(); });
   if (!state.prefs.role) askRole();
 
   if ('serviceWorker' in navigator){

@@ -178,3 +178,28 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 @media (min-width:700px){
   :root{ --lyric-size:22px; --chord-size:17px; }
 }
+
+/* ---- Azioni rapide sul brano ---- */
+.songacts{ margin:10px 0 4px; }
+
+/* ---- Foglio modale (Condividi / QR) ---- */
+.sheetov{
+  position:fixed; inset:0; z-index:150; background:rgba(0,0,0,.5);
+  display:flex; align-items:flex-end; justify-content:center;
+  padding:0 0 env(safe-area-inset-bottom);
+}
+@media (min-width:700px){ .sheetov{ align-items:center; padding:20px; } }
+.sheetbox{
+  background:var(--surface); color:var(--text); width:100%; max-width:460px;
+  border:1px solid var(--border); border-radius:18px 18px 0 0;
+  padding:16px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow:0 -10px 40px rgba(0,0,0,.4);
+}
+@media (min-width:700px){ .sheetbox{ border-radius:18px; } }
+.sheethead{ display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+.sheethead b{ font-size:17px; }
+.menu{ display:flex; flex-direction:column; gap:10px; margin-top:8px; }
+.menu .btn{ width:100%; justify-content:flex-start; text-align:left; }
+.qrwrap{
+  display:flex; justify-content:center; margin:14px 0 10px;
+}
+.qrwrap svg{ width:min(280px,72vw); height:auto; border-radius:12px; background:#fff; padding:10px; box-shadow:0 4px 20px rgba(0,0,0,.25); }
