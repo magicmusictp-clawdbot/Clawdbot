@@ -198,6 +198,41 @@ export function importOnSong(text){
   return out.join('\n');
 }
 
+/**
+ * Importatore "intelligente": gestisce testo incollato da siti di accordi
+ * (es. Ultimate Guitar con sezioni tra [ ] e accordi sopra il testo),
+ * export OnSong e generico "accordi sopra parole". Restituisce ChordPro.
+ */
+export function importText(text){
+  const lines = (text || '').split(/\r?\n/);
+  const out = [];
+  for (let i = 0; i < lines.length; i++){
+    const line = lines[i].replace(/\s+$/, '');
+    // Sezione tra parentesi quadre, stile Ultimate Guitar: [Intro], [Verse 1]...
+    const sec = line.match(/^\s*\[([^\]]+)\]\s*$/);
+    if (sec && !isChordToken(sec[1].trim())){
+      out.push(onsongHeaderDirective(sec[1].trim()) || `{start_of_section: ${sec[1].trim()}}`);
+      continue;
+    }
+    if (/^\s*\{/.test(line)){ out.push(line); continue; }     // direttiva
+    const hd = onsongHeaderDirective(line);                    // intestazione testuale
+    if (hd){ out.push(hd); continue; }
+    if (line.includes('[')){ out.push(line); continue; }       // già accordi inline
+    if (line.trim() && isChordLine(line)){
+      const next = lines[i + 1];
+      if (next !== undefined && next.trim() && !isChordLine(next) &&
+          !/^\s*\[/.test(next) && !onsongHeaderDirective(next)){
+        out.push(mergeChordLine(line, next)); i++;             // accordi + testo -> inline
+      } else {
+        out.push(wrapBareChordLine(line));                     // riga di soli accordi
+      }
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
 // --- Parsing ChordPro -> struttura ----------------------------------------
 const META_ALIASES = {
   t: 'title', title: 'title',

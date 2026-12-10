@@ -47,6 +47,11 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
 4. ✅ **PDF / immagini** come parti di un brano (spartiti scansionati)
 5. ✅ **Import da OnSong (ChordPro)** — riconosce sezioni testuali (Intro/Verse/Chorus…), artista da `{subtitle}`,
    accordi "nudi" strumentali, tonalità; importa anche **più file in una volta** (Impostazioni → Importa file ChordPro)
+5b. ✅ **Incolla da siti di accordi** (jam session) — editor: *📋 Incolla da appunti* pulisce testo copiato da
+   Ultimate Guitar & simili (sezioni tra `[ ]`, accordi sopra il testo). Supporto **import da link** `#import=` per una
+   futura **scorciatoia iOS** "Importa in Clawdbot" nel menù Condividi.
+   > Nota: il bottone nativo "Add To OnSong" dentro il menù Condividi di Safari **non è possibile per una PWA** su iOS;
+   > le alternative sono *copia→incolla* (fatto) e la *scorciatoia iOS* (quasi un tap, setup una tantum).
 6. **Condivisione + import-merge (AirDrop/file)** — DA FARE
    - "＋ Aggiungi il mio spartito" rapido dal brano (per il ruolo Musicista)
    - esporta/invia brano o scaletta con tutte le parti

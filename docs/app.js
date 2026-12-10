@@ -1,7 +1,7 @@
 /* =========================================================================
    app.js — Clawdbot: libreria accordi, scalette, modalità palco. Offline.
    ========================================================================= */
-import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong } from './chordpro.js';
+import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong, importText } from './chordpro.js';
 import * as db from './db.js';
 
 const $app = document.getElementById('app');
@@ -371,8 +371,9 @@ function renderEditor(){
        <textarea class="input" id="e-body" placeholder="Incolla qui testo e accordi e tocca «Auto-formatta».">${esc(s.body||'')}</textarea>
      </label>
      <div class="row">
+       <button class="btn" data-paste="1">📋 Incolla da appunti</button>
        <button class="btn" data-auto="1">✨ Auto-formatta accordi</button>
-       <span class="hint" style="flex:1;min-width:150px">Trasforma «accordi sopra il testo» nel formato con <code>[accordi]</code> incorporati.</span>
+       <span class="hint" style="flex:1;min-width:150px">Copia accordi+testo da un sito (es. Ultimate Guitar), poi incolla qui: li pulisce in automatico.</span>
      </div>
      <div class="sep"></div>
      <h2 style="font-size:17px">Spartiti / allegati (PDF o immagini)</h2>
@@ -384,8 +385,25 @@ function renderEditor(){
   $app.querySelector('[data-save]').onclick = saveEditor;
   $app.querySelector('[data-auto]').onclick = () => {
     const ta = document.getElementById('e-body');
-    ta.value = autoFormat(ta.value);
+    ta.value = importText(ta.value);
     toast('Accordi formattati');
+  };
+  $app.querySelector('[data-paste]').onclick = async () => {
+    const ta = document.getElementById('e-body');
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (!txt || !txt.trim()){ toast('Appunti vuoti'); return; }
+      ta.value = importText(txt);
+      if (!document.getElementById('e-title').value.trim() && !document.getElementById('e-artist').value.trim()){
+        const meta = parseSong(ta.value).meta;
+        if (meta.title) document.getElementById('e-title').value = meta.title;
+        if (meta.artist || meta.subtitle) document.getElementById('e-artist').value = meta.artist || meta.subtitle;
+        if (meta.key) document.getElementById('e-key').value = meta.key;
+      }
+      toast('Incollato e formattato');
+    } catch(e){
+      toast('Incolla manualmente (iOS: chiedi permesso appunti)');
+    }
   };
   $app.querySelector('[data-addmedia]').onclick = () => document.getElementById('mediaFile').click();
   const mf = document.getElementById('mediaFile');
@@ -763,6 +781,27 @@ function askRole(){
   });
 }
 
+// Importa un brano passato via URL: #import=<testo urlencoded>
+// (usato dalla scorciatoia iOS "Importa in Clawdbot" dal menu Condividi).
+async function importFromUrl(){
+  const h = location.hash || '';
+  const m = h.match(/[#&]import=([^&]+)/);
+  if (!m) return;
+  let txt = '';
+  try { txt = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch(e){ return; }
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!txt.trim()) return;
+  const norm = importText(txt);
+  const meta = parseSong(norm).meta;
+  const song = await db.putSong({
+    title: meta.title || 'Nuovo brano', artist: meta.artist || meta.subtitle || '',
+    key: meta.key || '', bpm: parseInt(meta.tempo,10) || null, capo: 0, transpose: 0,
+    tags: [], media: [], body: norm
+  });
+  await refreshData();
+  openSong(song.id);
+  toast('Brano importato dal link');
+}
 function setupSongImport(){
   const inp = document.getElementById('songFile');
   inp.onchange = async () => {
@@ -771,7 +810,7 @@ function setupSongImport(){
     let n = 0;
     for (const f of files){
       try {
-        const norm = importOnSong(await f.text());
+        const norm = importText(await f.text());
         const meta = parseSong(norm).meta;
         const fallback = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
         await db.putSong({
@@ -827,6 +866,7 @@ async function init(){
   setupImport();
   setupSongImport();
   render();
+  await importFromUrl();
   if (!state.prefs.role) askRole();
 
   if ('serviceWorker' in navigator){
