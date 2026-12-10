@@ -988,48 +988,85 @@ function setupScoreImport(){
   };
 }
 
-/* ---- UI Sincronizzazione online ---- */
-function editorLoginSheet(){
-  const ov = openSheet('Accedi come editor', 'Serve un account autorizzato (email/password).', `
+/* ---- UI Sincronizzazione online (accesso solo su invito) ---- */
+function loginSheet(){
+  const ov = openSheet('Accedi a OFFsong', 'Serve un account invitato (email + password).', `
      <label class="field"><span>Email</span><input class="input" id="se-email" type="email" autocomplete="username"></label>
      <label class="field"><span>Password</span><input class="input" id="se-pw" type="password" autocomplete="current-password"></label>
      <div class="row"><button class="btn primary" id="se-go">Accedi</button></div>
-     <p class="hint" id="se-err" style="color:var(--danger)"></p>`);
+     <p class="hint" id="se-err" style="color:var(--danger)"></p>
+     <p class="hint"><a href="#" id="se-reset">Password dimenticata?</a> · Non hai un invito?
+        <a href="invite.html">Richiedine uno</a></p>`);
   ov.querySelector('#se-go').onclick = async () => {
     const email = ov.querySelector('#se-email').value.trim();
     const pw = ov.querySelector('#se-pw').value;
-    const err = ov.querySelector('#se-err'); err.textContent = 'Accesso in corso…';
-    try { await sync.signInEditor(email, pw); ov.remove(); toast('Accesso editor effettuato'); }
+    const err = ov.querySelector('#se-err'); err.style.color = 'var(--danger)'; err.textContent = 'Accesso in corso…';
+    try { await sync.signIn(email, pw); ov.remove(); toast('Accesso effettuato'); }
     catch(e){ err.textContent = 'Accesso fallito: ' + (e.code || e.message); }
+  };
+  ov.querySelector('#se-reset').onclick = async (ev) => {
+    ev.preventDefault();
+    const email = ov.querySelector('#se-email').value.trim();
+    const err = ov.querySelector('#se-err');
+    if (!email){ err.textContent = 'Scrivi prima la tua email, poi tocca "Password dimenticata?".'; return; }
+    try { await sync.sendPasswordReset(email); err.style.color = 'var(--muted)'; err.textContent = 'Ti ho inviato una mail per reimpostare la password.'; }
+    catch(e){ err.style.color = 'var(--danger)'; err.textContent = 'Errore: ' + (e.code || e.message); }
   };
 }
 function renderSyncBox(box, st){
   if (!box) return;
   st = st || sync.syncState();
   if (!st.enabled){
-    box.innerHTML = `<div class="row"><button class="btn" id="sync-on">☁️ Attiva sincronizzazione</button></div>`;
+    box.innerHTML = `<p class="hint">Archivio condiviso <b>solo su invito</b>: i contenuti non sono pubblici.</p>
+       <div class="row"><button class="btn" id="sync-on">☁️ Attiva sincronizzazione</button></div>`;
     box.querySelector('#sync-on').onclick = async () => {
       try { await sync.enableSync(); toast('Sincronizzazione attivata'); }
       catch(e){ alert('Errore: ' + e.message); }
     };
     return;
   }
-  const ruolo = st.role === 'editor' ? ('Editor' + (st.email ? ` (${st.email})` : '')) : 'Viewer (sola lettura)';
   const stato = st.syncing ? 'sincronizzo…' : (st.online ? 'online' : 'offline');
   const last = st.lastSync ? new Date(st.lastSync).toLocaleTimeString() : '—';
+
+  // Non loggato: offri accesso o richiesta invito.
+  if (!st.signedIn){
+    box.innerHTML = `<p class="hint">Stato: <b>${esc(stato)}</b> · Non connesso. Accedi con l'account che ti è stato invitato.</p>
+       <div class="row">
+         <button class="btn primary" id="sync-login">🔑 Accedi</button>
+         <a class="btn" href="invite.html">✉️ Richiedi invito</a>
+         <button class="btn ghost danger" id="sync-off">Disattiva</button>
+       </div>`;
+    box.querySelector('#sync-login').onclick = loginSheet;
+    box.querySelector('#sync-off').onclick = async () => { await sync.disableSync(); toast('Sincronizzazione disattivata'); };
+    return;
+  }
+
+  // Loggato ma non ancora approvato dall'admin.
+  if (st.role === 'none'){
+    box.innerHTML = `<p class="hint">Accesso come <b>${esc(st.email||'')}</b> · <b style="color:var(--danger)">in attesa di approvazione</b>.
+       L'amministratore deve abilitare il tuo account. Riprova più tardi.</p>
+       <div class="row">
+         <button class="btn ghost" id="sync-logout">Esci</button>
+         <button class="btn ghost danger" id="sync-off">Disattiva</button>
+       </div>`;
+    box.querySelector('#sync-logout').onclick = async () => { await sync.signOut(); toast('Uscito'); };
+    box.querySelector('#sync-off').onclick = async () => { await sync.disableSync(); toast('Sincronizzazione disattivata'); };
+    return;
+  }
+
+  // Membro approvato: viewer o editor.
+  const ruolo = st.role === 'editor' ? ('Editor' + (st.email ? ` (${st.email})` : '')) : ('Viewer · sola lettura' + (st.email ? ` (${st.email})` : ''));
   box.innerHTML = `
      <p class="hint">Stato: <b>${esc(stato)}</b> · Ruolo: <b>${esc(ruolo)}</b> · Ultimo sync: ${esc(last)}${st.lastError ? ` · <span style="color:var(--danger)">${esc(st.lastError)}</span>` : ''}</p>
      <div class="row">
        <button class="btn" id="sync-now" ${st.online ? '' : 'disabled'}>↻ Sincronizza ora</button>
-       ${st.role === 'editor'
-         ? `<button class="btn" id="sync-push">⬆︎ Carica la mia libreria</button><button class="btn ghost" id="sync-logout">Esci da editor</button>`
-         : `<button class="btn" id="sync-login">🔑 Accedi come editor</button>`}
+       ${st.role === 'editor' ? `<button class="btn" id="sync-push">⬆︎ Carica la mia libreria</button>` : ''}
+       <button class="btn ghost" id="sync-logout">Esci</button>
        <button class="btn ghost danger" id="sync-off">Disattiva</button>
      </div>`;
   box.querySelector('#sync-now').onclick = () => sync.syncNow();
   box.querySelector('#sync-off').onclick = async () => { await sync.disableSync(); toast('Sincronizzazione disattivata'); };
-  const login = box.querySelector('#sync-login'); if (login) login.onclick = editorLoginSheet;
-  const logout = box.querySelector('#sync-logout'); if (logout) logout.onclick = async () => { await sync.signOutEditor(); toast('Uscito da editor'); };
+  box.querySelector('#sync-logout').onclick = async () => { await sync.signOut(); toast('Uscito'); };
   const push = box.querySelector('#sync-push');
   if (push) push.onclick = async () => {
     push.disabled = true; const label = push.textContent; push.textContent = 'Carico…';

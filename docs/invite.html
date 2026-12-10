@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OFFsong — Richiedi un invito</title>
+<meta name="theme-color" content="#101010">
+<link rel="icon" href="favicon.ico">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root{ --bg:#101010; --surface:#191919; --line:#2a2a2a; --txt:#f2f2f2; --muted:#9a9a9a; --accent:#e4121f; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; background:var(--bg); color:var(--txt);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-text-size-adjust:100%; }
+  .wrap{ max-width:520px; margin:0 auto; padding:40px 22px 60px; }
+  .logo{ display:block; height:54px; margin:10px auto 26px; }
+  h1{ font-size:26px; line-height:1.2; margin:0 0 10px; text-align:center; }
+  p.lead{ color:var(--muted); text-align:center; margin:0 0 26px; }
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:22px; }
+  label{ display:block; margin:0 0 14px; }
+  label span{ display:block; font-size:13px; color:var(--muted); margin:0 0 6px; }
+  input,textarea{ width:100%; background:#0d0d0d; border:1px solid var(--line); border-radius:10px;
+    color:var(--txt); padding:12px 14px; font:inherit; }
+  input:focus,textarea:focus{ outline:none; border-color:var(--accent); }
+  textarea{ resize:vertical; min-height:64px; }
+  button{ width:100%; margin-top:6px; background:var(--accent); color:#fff; border:0; border-radius:12px;
+    padding:14px; font:600 16px/1 inherit; cursor:pointer; }
+  button:disabled{ opacity:.6; cursor:default; }
+  .hint{ font-size:12.5px; color:var(--muted); margin:16px 2px 0; }
+  .ok{ text-align:center; padding:10px 0; }
+  .ok .big{ font-size:40px; }
+  .err{ color:#ff6b6b; font-size:13px; margin-top:10px; min-height:1em; }
+  a{ color:var(--accent); }
+  .foot{ text-align:center; margin-top:26px; font-size:14px; }
+  .foot a{ color:var(--muted); text-decoration:none; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <img class="logo" src="logos/logo-horizontal.png" alt="OFFsong">
+    <h1>Richiedi un invito</h1>
+    <p class="lead">OFFsong è l'archivio accordi &amp; scalette della band.
+       L'accesso è riservato: lascia i tuoi dati e l'amministratore ti invierà un invito.</p>
+
+    <div class="card" id="card">
+      <form id="form" novalidate>
+        <label><span>Nome e cognome</span>
+          <input id="name" type="text" autocomplete="name" required></label>
+        <label><span>Email</span>
+          <input id="email" type="email" autocomplete="email" inputmode="email" required></label>
+        <label><span>Messaggio (facoltativo) — es. che strumento suoni</span>
+          <textarea id="note"></textarea></label>
+        <button id="send" type="submit">Richiedi l'invito</button>
+        <div class="err" id="err"></div>
+      </form>
+      <p class="hint">Usiamo la tua email solo per inviarti l'invito a OFFsong.
+         Nessun dato viene condiviso con terzi.</p>
+    </div>
+
+    <p class="foot">Hai già un invito? <a href="./">Apri OFFsong e accedi &rsaquo;</a></p>
+  </div>
+
+  <script type="module" src="invite.js"></script>
+</body>
+</html>

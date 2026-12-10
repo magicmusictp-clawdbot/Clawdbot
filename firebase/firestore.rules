@@ -1,13 +1,15 @@
 rules_version = '2';
 
 // =============================================================================
-// OFFsong — Regole di sicurezza Firestore (archivio condiviso)
+// OFFsong — Regole di sicurezza Firestore (archivio condiviso, SOLO SU INVITO)
 // Principi:
-//  - Tutti (anche anonimi) LEGGONO  -> viewer
-//  - Solo gli EDITOR autorizzati creano/aggiornano (brani, scalette, allegati)
-//  - NESSUNO cancella, e nessuno può marcare "deleted", tranne l'ADMIN
-//    (l'admin è l'account la cui password è la "master password")
-// UID dell'account admin (master password). Per cambiarlo, aggiorna la stringa qui sotto.
+//  - I CONTENUTI (brani/scalette/allegati) si LEGGONO solo con un account
+//    APPROVATO (admin, editor o membro in /members). NIENTE lettura anonima.
+//  - Solo gli EDITOR autorizzati creano/aggiornano.
+//  - NESSUNO cancella, né marca "deleted", tranne l'ADMIN (master password).
+//  - Chiunque (anche anonimo) può SOLO inviare una richiesta di invito
+//    in /invite_requests; solo l'admin la legge.
+// UID dell'account admin: per cambiarlo, aggiorna la stringa in isAdmin().
 // =============================================================================
 
 service cloud.firestore {
@@ -26,6 +28,13 @@ service cloud.firestore {
         (isSignedIn() && exists(/databases/$(database)/documents/editors/$(request.auth.uid)));
     }
 
+    // Membro = editor, oppure un uid presente nella collezione /members.
+    // Solo i membri possono LEGGERE i contenuti.
+    function isMember() {
+      return isEditor() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)));
+    }
+
     // Un aggiornamento NON deve poter marcare il documento come cancellato,
     // a meno che non lo faccia l'admin.
     function notDeleting() {
@@ -38,25 +47,42 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Brani.
+    // Elenco membri (sola lettura dei contenuti): lo gestisce solo l'admin.
+    match /members/{uid} {
+      allow read:  if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Richieste di invito dalla landing page: chiunque sia loggato (anche
+    // anonimo) può SOLO crearne una; legge/gestisce solo l'admin.
+    match /invite_requests/{reqId} {
+      allow create: if isSignedIn()
+        && request.resource.data.email is string
+        && request.resource.data.email.size() > 3
+        && request.resource.data.email.size() < 320
+        && request.resource.data.keys().hasOnly(['name','email','note','createdAt','ua']);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Brani: lettura solo ai membri invitati.
     match /songs/{shareId} {
-      allow read:   if isSignedIn();
+      allow read:   if isMember();
       allow create: if isEditor() && notDeleting();
       allow update: if isEditor() && (isAdmin() || notDeleting());
       allow delete: if isAdmin();
 
       // Metadati allegati (il file sta su Storage).
       match /attachments/{attId} {
-        allow read:   if isSignedIn();
+        allow read:   if isMember();
         allow create: if isEditor();
         allow update: if isEditor();
         allow delete: if isAdmin();
       }
     }
 
-    // Scalette.
+    // Scalette: lettura solo ai membri invitati.
     match /setlists/{id} {
-      allow read:   if isSignedIn();
+      allow read:   if isMember();
       allow create: if isEditor() && notDeleting();
       allow update: if isEditor() && (isAdmin() || notDeleting());
       allow delete: if isAdmin();

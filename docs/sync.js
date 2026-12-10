@@ -3,17 +3,24 @@
    Local-first: la UI usa sempre il DB locale (IndexedDB), offline inclusa.
    Firebase si carica SOLO quando c'è rete e la sync è attiva.
    Merge SEMPRE additivo: non cancella mai nulla in locale.
-   - viewer  : accesso anonimo, sola lettura (pull dal cloud)
-   - editor  : login email/password, può caricare (push) sul cloud
-   - delete  : solo l'admin (regole lato server), non gestito qui
+
+   ACCESSO SOLO SU INVITO (per non esporre pubblicamente testi+accordi):
+   - I contenuti (brani/scalette) si LEGGONO solo con un account approvato.
+     * admin/editor  -> lettura + scrittura (push)
+     * viewer        -> sola lettura (in /members)
+     * none          -> loggato ma non ancora approvato (non legge nulla)
+   - NIENTE lettura anonima: senza account non si vede alcun brano.
+   - Il login anonimo resta attivo SOLO per la landing "Richiedi invito"
+     (vedi invite.js), che può solo creare una richiesta, non leggere contenuti.
    ========================================================================= */
 import * as db from './db.js';
-import { firebaseConfig, FIREBASE_VERSION as V } from './firebase-config.js';
+import { firebaseConfig, FIREBASE_VERSION as V, ADMIN_UID } from './firebase-config.js';
 
 let _fb = null;
 const S = {
   enabled: false, ready: false, online: navigator.onLine,
-  role: 'viewer', email: null, syncing: false, lastSync: null, lastError: null
+  signedIn: false, role: 'none', email: null, uid: null,
+  syncing: false, lastSync: null, lastError: null, dataChanged: false
 };
 const listeners = new Set();
 export function onSyncState(cb){ listeners.add(cb); cb(S); return () => listeners.delete(cb); }
@@ -33,41 +40,63 @@ async function loadSdk(){
   return _fb;
 }
 
-/* ---- Attiva/avvia la sync (login anonimo = viewer) ---- */
+/* Determina il ruolo dell'utente loggato leggendo /editors e /members. */
+async function resolveRole(uid){
+  if (uid === ADMIN_UID) return 'editor';
+  try {
+    const { fs, dbInst } = await loadSdk();
+    const ed = await fs.getDoc(fs.doc(dbInst, 'editors', uid));
+    if (ed.exists()) return 'editor';
+    const me = await fs.getDoc(fs.doc(dbInst, 'members', uid));
+    if (me.exists()) return 'viewer';
+  } catch(e){ /* regole: un non-membro può non riuscire a leggere: resta 'none' */ }
+  return 'none';
+}
+
+/* ---- Attiva/avvia la sync. NON fa login anonimo: senza account non si legge. ---- */
 export async function enableSync(){
   S.enabled = true; db.setPref('syncEnabled', true); emit();
   const { auth, authInst } = await loadSdk();
-  auth.onAuthStateChanged(authInst, (u) => {
-    S.ready = !!u;
-    S.email = u && !u.isAnonymous ? (u.email || null) : null;
-    S.role  = u && !u.isAnonymous ? 'editor' : 'viewer';
+  auth.onAuthStateChanged(authInst, async (u) => {
+    if (!u || u.isAnonymous){
+      S.signedIn = false; S.ready = false; S.role = 'none'; S.email = null; S.uid = null;
+      emit(); return;
+    }
+    S.signedIn = true; S.ready = true; S.email = u.email || null; S.uid = u.uid;
     emit();
-    if (u) syncNow();
+    S.role = await resolveRole(u.uid);
+    emit();
+    if (S.role === 'viewer' || S.role === 'editor') syncNow();
   });
-  if (!authInst.currentUser){
-    try { await auth.signInAnonymously(authInst); }
-    catch(e){ S.lastError = 'Auth anonima non abilitata? ' + e.code; emit(); }
-  }
-  window.addEventListener('online',  () => { S.online = true;  emit(); syncNow(); });
+  // Firebase ricorda la sessione: un utente già approvato rientra da solo.
+  window.addEventListener('online',  () => { S.online = true;  emit(); if (S.signedIn) syncNow(); });
   window.addEventListener('offline', () => { S.online = false; emit(); });
 }
 
 export async function disableSync(){
   S.enabled = false; db.setPref('syncEnabled', false);
   try { const { auth, authInst } = await loadSdk(); await auth.signOut(authInst); } catch(e){}
-  S.ready = false; S.role = 'viewer'; S.email = null; emit();
+  S.signedIn = false; S.ready = false; S.role = 'none'; S.email = null; S.uid = null; emit();
 }
 
-/* ---- Login editor (email/password) / logout editor ---- */
-export async function signInEditor(email, password){
+/* ---- Login / logout (email + password di un account invitato) ---- */
+export async function signIn(email, password){
   const { auth, authInst } = await loadSdk();
   await auth.signInWithEmailAndPassword(authInst, email, password);
-  await syncNow();
+  // onAuthStateChanged risolve ruolo e avvia il sync.
 }
-export async function signOutEditor(){
+export async function signOut(){
   const { auth, authInst } = await loadSdk();
   await auth.signOut(authInst);
-  try { await auth.signInAnonymously(authInst); } catch(e){}
+}
+// Alias retro-compatibili (usati dalla vecchia UI).
+export const signInEditor = signIn;
+export const signOutEditor = signOut;
+
+/* ---- Invia la password di reset (per far impostare la password a un invitato) ---- */
+export async function sendPasswordReset(email){
+  const { auth, authInst } = await loadSdk();
+  await auth.sendPasswordResetEmail(authInst, email);
 }
 
 /* ---- PULL: porta in locale le aggiunte del cloud (additivo) ---- */
@@ -131,6 +160,9 @@ export async function pushAll(onProgress){
 /* ---- Sync: prima scarica (tutti), poi carica (se editor) ---- */
 export async function syncNow(){
   if (!S.online || S.syncing) return;
+  if (S.role !== 'viewer' && S.role !== 'editor'){
+    S.lastError = 'Accesso non autorizzato: serve un invito.'; emit(); return;
+  }
   S.syncing = true; S.lastError = null; S.dataChanged = false; emit();
   try {
     const pulled = await pullAll();
