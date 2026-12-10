@@ -1,0 +1,70 @@
+rules_version = '2';
+
+// =============================================================================
+// OFFsong — Regole di sicurezza Firestore (archivio condiviso)
+// Principi:
+//  - Tutti (anche anonimi) LEGGONO  -> viewer
+//  - Solo gli EDITOR autorizzati creano/aggiornano (brani, scalette, allegati)
+//  - NESSUNO cancella, e nessuno può marcare "deleted", tranne l'ADMIN
+//    (l'admin è l'account la cui password è la "master password")
+// Dopo aver creato l'account admin, sostituisci ADMIN_UID con il suo User UID.
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() { return request.auth != null; }
+
+    // L'admin è un UID preciso: la sua password è la master password.
+    function isAdmin() {
+      return isSignedIn() && request.auth.uid == 'ADMIN_UID';
+    }
+
+    // Editor = admin, oppure un uid presente nella collezione /editors.
+    function isEditor() {
+      return isAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/editors/$(request.auth.uid)));
+    }
+
+    // Un aggiornamento NON deve poter marcare il documento come cancellato,
+    // a meno che non lo faccia l'admin.
+    function notDeleting() {
+      return request.resource.data.get('deleted', false) == false;
+    }
+
+    // Elenco editor autorizzati: lo gestisce solo l'admin.
+    match /editors/{uid} {
+      allow read:  if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Brani.
+    match /songs/{shareId} {
+      allow read:   if isSignedIn();
+      allow create: if isEditor() && notDeleting();
+      allow update: if isEditor() && (isAdmin() || notDeleting());
+      allow delete: if isAdmin();
+
+      // Metadati allegati (il file sta su Storage).
+      match /attachments/{attId} {
+        allow read:   if isSignedIn();
+        allow create: if isEditor();
+        allow update: if isEditor();
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Scalette.
+    match /setlists/{id} {
+      allow read:   if isSignedIn();
+      allow create: if isEditor() && notDeleting();
+      allow update: if isEditor() && (isAdmin() || notDeleting());
+      allow delete: if isAdmin();
+    }
+
+    // Tutto il resto: chiuso.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

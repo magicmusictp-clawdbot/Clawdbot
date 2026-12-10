@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// =============================================================================
+// OFFsong — Regole di sicurezza Firebase Storage (file degli spartiti / PDF)
+//  - Tutti (anche anonimi) LEGGONO/scaricano  -> viewer
+//  - Solo EDITOR caricano
+//  - Solo ADMIN cancella
+// Sostituisci ADMIN_UID con lo User UID dell'account admin (master password).
+// I file vivono sotto: songs/{shareId}/{fileName}
+// =============================================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin()    { return isSignedIn() && request.auth.uid == 'ADMIN_UID'; }
+    function isEditor() {
+      return isAdmin() ||
+        (isSignedIn() &&
+         firestore.exists(/databases/(default)/documents/editors/$(request.auth.uid)));
+    }
+
+    match /songs/{shareId}/{fileName} {
+      allow read:   if isSignedIn();
+      allow write:  if isEditor();          // create + update
+      allow delete: if isAdmin();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
