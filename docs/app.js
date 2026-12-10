@@ -163,6 +163,17 @@ function renderSheet(song){
         html += `<div class="line"><span class="lyric" style="white-space:pre-wrap">${esc(ln.parts[0].text)}</span></div>`;
         continue;
       }
+      // Riga di SOLI accordi (es. intro): nessun testo sotto gli accordi.
+      // La rendiamo in monospace preservando gli spazi, così le colonne
+      // corrispondono a quelle scritte (gli accordi non si attaccano).
+      if (ln.parts.some(p => p.chord) && ln.parts.every(p => !p.text || !p.text.trim())){
+        let row = '';
+        for (const p of ln.parts){
+          row += (p.chord ? transposeChord(p.chord, total, useFlats) : '') + (p.text || '');
+        }
+        html += `<div class="line chordrow"><span class="chordonly">${esc(row)}</span></div>`;
+        continue;
+      }
       let line = '<div class="line">';
       for (const p of ln.parts){
         const ch = p.chord ? esc(transposeChord(p.chord, total, useFlats)) : '';
