@@ -1,6 +1,6 @@
 /* sw.js — service worker: rende l'app disponibile offline.
    Cambia CACHE ad ogni rilascio per aggiornare i file in cache. */
-const CACHE = 'offsong-v2';
+const CACHE = 'offsong-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -10,9 +10,16 @@ const ASSETS = [
   './db.js',
   './vendor/qrcode.js',
   './manifest.webmanifest',
+  './favicon.ico',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/maskable-192.png',
+  './icons/maskable-512.png',
+  './icons/apple-touch-icon.png',
+  './icons/favicon-16.png',
+  './icons/favicon-32.png',
+  './logos/logo-horizontal-sm.png',
+  './logos/logo-emblem-sm.png'
 ];
 
 self.addEventListener('install', (e) => {

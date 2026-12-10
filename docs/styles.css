@@ -4,7 +4,7 @@
 :root{
   --bg:#f5f6fa; --surface:#ffffff; --surface-2:#eceef5;
   --text:#1a1c28; --muted:#6b7190; --border:#dfe2ee;
-  --accent:#4f6bff; --accent-text:#ffffff;
+  --accent:#e01022; --accent-text:#ffffff;       /* rosso marchio AD1 */
   --chord:#c2410c; --chord-weight:700;
   --danger:#d33a3a;
   --lyric-size:20px; --chord-size:16px; --line-gap:1.25em;
@@ -12,10 +12,10 @@
   --safe-bottom:env(safe-area-inset-bottom,0px);
 }
 html[data-theme="dark"]{
-  --bg:#0f1220; --surface:#171a2b; --surface-2:#1f2338;
-  --text:#e9ebf5; --muted:#9aa0c0; --border:#2a2f4a;
-  --accent:#6c86ff; --accent-text:#0b0d18;
-  --chord:#ffb366;
+  --bg:#101010; --surface:#191919; --surface-2:#242426;   /* carbone marchio */
+  --text:#f1f1f3; --muted:#9b9ba3; --border:#2e2e32;
+  --accent:#e4121f; --accent-text:#ffffff;                /* rosso marchio AD1 */
+  --chord:#ff9e6b;
 }
 html[data-theme="stage"]{
   --bg:#000000; --surface:#000000; --surface-2:#0a0a0a;
@@ -39,8 +39,11 @@ body{
   background:var(--surface); border-bottom:1px solid var(--border);
   padding:calc(10px + var(--safe-top)) 14px 10px; display:flex; gap:10px; align-items:center;
 }
-.topbar h1{ font-size:19px; margin:0; font-weight:800; letter-spacing:-.02em; }
+.topbar h1{ font-size:19px; margin:0; font-weight:800; letter-spacing:-.02em; display:flex; align-items:center; }
 .topbar .spacer{ flex:1; }
+.brand{ display:inline-flex; align-items:center; gap:9px; }
+.brand-logo{ height:30px; width:auto; display:block; }
+.brand-name{ font-weight:800; letter-spacing:-.02em; }
 .brand-dot{ color:var(--accent); }
 
 /* ---- Bottoni ---- */

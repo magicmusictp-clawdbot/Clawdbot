@@ -183,7 +183,7 @@ function renderLibrary(){
   const items = songs.length ? songs.map(songCardHtml).join('')
     : `<div class="empty"><div class="big">🎵</div>
        ${(state.query||state.tagFilter) ? 'Nessun risultato.' : 'Libreria vuota. Tocca <b>+ Nuovo</b> per aggiungere un brano,<br>oppure importa un backup dalle Impostazioni.'}</div>`;
-  $app.innerHTML = topbar(`OFFsong <span class="brand-dot">●</span>`,
+  $app.innerHTML = topbar(`<span class="brand"><img class="brand-logo" src="logos/logo-emblem-sm.png" alt=""><span class="brand-name">OFFsong</span></span>`,
     `<button class="btn ghost sq" data-go="setlists" title="Scalette">📋</button>
      <button class="btn ghost sq" data-go="settings" title="Impostazioni">⚙️</button>
      <button class="btn primary small" data-new="1">+ Nuovo</button>`) +
@@ -942,7 +942,7 @@ function askRole(){
   ov.className = 'perform';
   ov.style.justifyContent = 'center';
   ov.innerHTML = `<div style="margin:auto;max-width:420px;padding:28px;text-align:center">
-     <div style="font-size:46px;margin-bottom:8px">🎼</div>
+     <img src="logos/logo-horizontal-sm.png" alt="OFFsong" style="height:64px;width:auto;margin-bottom:14px">
      <h2 style="margin:0 0 6px">Come usi OFFsong?</h2>
      <p class="hint" style="margin-bottom:22px">Scegli cosa aprire di default. Potrai cambiarlo nelle Impostazioni.</p>
      <div class="row" style="justify-content:center">
