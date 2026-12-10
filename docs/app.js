@@ -45,6 +45,45 @@ function applyPrefs(){
 }
 function savePrefs(){ db.setPref('prefs', state.prefs); }
 
+/* ---- Pinch-to-zoom: due dita ingrandiscono/rimpiccioliscono il testo ---- */
+const FONT_MIN = 12, FONT_MAX = 80;
+let _pinch = null;
+function touchDist(t){
+  const dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+  return Math.hypot(dx, dy) || 1;
+}
+function enablePinchZoom(el){
+  if (!el) return;
+  el.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2){
+      _pinch = { d0: touchDist(e.touches), fs0: state.prefs.fontSize || 20 };
+    }
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (_pinch && e.touches.length === 2){
+      e.preventDefault();                         // niente scroll/zoom nativo durante il pinch
+      const ratio = touchDist(e.touches) / _pinch.d0;
+      const fs = Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(_pinch.fs0 * ratio)));
+      if (fs !== state.prefs.fontSize){ state.prefs.fontSize = fs; applyPrefs(); }
+    }
+  }, { passive: false });
+  const end = () => { if (_pinch){ _pinch = null; savePrefs(); } };
+  el.addEventListener('touchend', end);
+  el.addEventListener('touchcancel', end);
+  // Safari desktop/trackpad: evita lo zoom di pagina, usa il nostro
+  el.addEventListener('gesturestart', (e) => {
+    e.preventDefault(); _pinch = { d0: 1, fs0: state.prefs.fontSize || 20, gesture: true };
+  });
+  el.addEventListener('gesturechange', (e) => {
+    if (_pinch && _pinch.gesture){
+      e.preventDefault();
+      const fs = Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(_pinch.fs0 * e.scale)));
+      if (fs !== state.prefs.fontSize){ state.prefs.fontSize = fs; applyPrefs(); }
+    }
+  });
+  el.addEventListener('gestureend', (e) => { e.preventDefault(); if (_pinch){ _pinch = null; savePrefs(); } });
+}
+
 async function refreshData(){
   state.songs = await db.allSongs();
   state.setlists = await db.allSetlists();
@@ -291,6 +330,7 @@ function renderSong(){
   $app.querySelector('[data-perform]').onclick = () => startPerform([song], 0);
   $app.querySelector('[data-share]').onclick = () => shareSongMenu(song);
   $app.querySelector('[data-addscore]').onclick = () => { _pendingScoreSong = song; document.getElementById('scoreFile').click(); };
+  enablePinchZoom($app.querySelector('.sheet'));   // pinch-to-zoom sul testo
   $app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.songViewKey = b.dataset.view; render(); });
   if (isChords){
     $app.querySelector('[data-tr="-1"]').onclick = () => adjust('transpose', -1);
@@ -632,6 +672,7 @@ function buildPerform(){
   performEl.querySelector('#p-prev').onclick = () => gotoSong(-1);
   performEl.querySelector('#p-next').onclick = () => gotoSong(+1);
   performEl.querySelector('#p-auto').onclick = toggleAutoscroll;
+  enablePinchZoom(performEl.querySelector('#p-scroll'));   // pinch-to-zoom anche sul palco
   if (song.bpm){
     const tEl = performEl.querySelector('#p-tempo');
     startPulse(tEl.querySelector('.dot'), song.bpm);
@@ -712,8 +753,8 @@ function renderSettings(){
          <button data-theme="stage" aria-pressed="${p.theme==='stage'}">Palco ◼︎</button>
        </div>
      </label>
-     <label class="field"><span>Dimensione testo: <b id="fsv">${p.fontSize}px</b></span>
-       <input class="range" type="range" min="14" max="40" value="${p.fontSize}" id="fs"></label>
+     <label class="field"><span>Dimensione testo: <b id="fsv">${p.fontSize}px</b> <span class="hint">· o pizzica con due dita sul brano</span></span>
+       <input class="range" type="range" min="12" max="80" value="${p.fontSize}" id="fs"></label>
      <label class="field"><span>Colore accordi</span>
        <input type="color" id="cc" value="${p.chordColor || '#ffcf33'}" style="width:60px;height:40px;border:none;background:none">
        <button class="btn small" id="cc-reset" style="margin-left:8px">Predefinito</button>

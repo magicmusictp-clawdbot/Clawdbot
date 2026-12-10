@@ -30,6 +30,7 @@ body{
   background:var(--bg); color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   overscroll-behavior-y:none;
+  -webkit-text-size-adjust:100%; text-size-adjust:100%;  /* niente ingrandimento auto in landscape */
 }
 #app{ min-height:100%; display:flex; flex-direction:column; }
 
@@ -102,7 +103,7 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .ctl .val{ min-width:34px; text-align:center; font-weight:800; font-variant-numeric:tabular-nums; }
 .keytag{ font-weight:800; color:var(--accent); }
 
-.sheet{ padding-bottom:30vh; }
+.sheet{ padding-bottom:30vh; touch-action:pan-y; }  /* pan verticale al browser, pinch a noi */
 .section{ margin:0 0 18px; }
 .section .sec-label{
   font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:.08em;
@@ -160,7 +161,7 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   border-bottom:1px solid var(--border); background:var(--surface);
 }
 .perform .pbar .pt{ font-weight:800; font-size:16px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.perform .scroll{ flex:1; overflow-y:auto; padding:18px 20px 60vh; -webkit-overflow-scrolling:touch; }
+.perform .scroll{ flex:1; overflow-y:auto; padding:18px 20px 60vh; -webkit-overflow-scrolling:touch; touch-action:pan-y; }
 .perform .line{ margin-bottom:var(--line-gap); }
 .posbadge{ font-variant-numeric:tabular-nums; color:var(--muted); font-size:14px; font-weight:700; }
 
