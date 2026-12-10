@@ -1,6 +1,6 @@
 {
-  "name": "Clawdbot — Accordi & Scalette",
-  "short_name": "Clawdbot",
+  "name": "OFFsong — Accordi & Scalette",
+  "short_name": "OFFsong",
   "description": "Libreria accordi, trasposizione e scalette. Funziona offline.",
   "start_url": "./",
   "scope": "./",

@@ -1,6 +1,6 @@
 /* sw.js — service worker: rende l'app disponibile offline.
    Cambia CACHE ad ogni rilascio per aggiornare i file in cache. */
-const CACHE = 'clawdbot-v1';
+const CACHE = 'offsong-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './app.js',
   './chordpro.js',
   './db.js',
+  './vendor/qrcode.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',

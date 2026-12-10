@@ -1,4 +1,4 @@
-# Clawdbot — Specifica funzionale (concordata)
+# OFFsong — Specifica funzionale (concordata)
 
 App leggera **gratis** e **offline** per gestire testi/accordi e scalette dal vivo,
 alternativa a OnSong. Formato: **PWA** installabile su iPad e usabile da browser su Mac/PC.
@@ -49,15 +49,20 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
    accordi "nudi" strumentali, tonalità; importa anche **più file in una volta** (Impostazioni → Importa file ChordPro)
 5b. ✅ **Incolla da siti di accordi** (jam session) — editor: *📋 Incolla da appunti* pulisce testo copiato da
    Ultimate Guitar & simili (sezioni tra `[ ]`, accordi sopra il testo). Supporto **import da link** `#import=` per una
-   futura **scorciatoia iOS** "Importa in Clawdbot" nel menù Condividi.
+   futura **scorciatoia iOS** "Importa in OFFsong" nel menù Condividi.
    > Nota: il bottone nativo "Add To OnSong" dentro il menù Condividi di Safari **non è possibile per una PWA** su iOS;
    > le alternative sono *copia→incolla* (fatto) e la *scorciatoia iOS* (quasi un tap, setup una tantum).
-6. **Condivisione + import-merge (AirDrop/file)** — DA FARE
-   - "＋ Aggiungi il mio spartito" rapido dal brano (per il ruolo Musicista)
-   - esporta/invia brano o scaletta con tutte le parti
-   - import **intelligente**: fonde i brani (match per ID o titolo+artista), niente duplicati → libreria arricchita
-   - **ID condiviso stabile** per i brani (groundwork del merge)
-7. **QR code** per passare uno show/scaletta ai colleghi (con richiesta ruolo alla prima apertura) — DA FARE
+6. ✅ **Condivisione + import-merge (AirDrop/file)**
+   - ✅ "＋ Aggiungi il mio spartito" rapido dal brano (chiede il ruolo/strumento, lo allega)
+   - ✅ esporta/invia **brano**, **scaletta** o **tutta la libreria** con tutte le parti/spartiti
+     (foglio Condividi iOS → AirDrop/File; fallback: scarica un file `.offsong.json`)
+   - ✅ import **intelligente** (Impostazioni → *Unisci da un collega*): fonde i brani
+     (match per **ID condiviso** o titolo+artista), niente duplicati → arricchisce media/tag/parti; importa anche le scalette
+   - ✅ **ID condiviso stabile** (`shareId`) assegnato a ogni brano
+7. ✅ **QR code / link** per passare un brano ai colleghi
+   - ✅ dal brano: *Condividi → QR* (solo testo/accordi) oppure *Copia link* `#song=`
+   - ✅ chi apre il link per la prima volta vede la richiesta *"Sei cantante o musicista?"* (punto 2) e il brano si **fonde** senza duplicare
+   - gli **spartiti PDF** non entrano nel QR (troppo grandi): per quelli si usa *Condividi → File (AirDrop)*
 
 ## Fase 3 — DA FARE (band, console & AI)
 8. **Modalità band** — "apri lo stesso brano su tutti, ciascuno nel suo formato".

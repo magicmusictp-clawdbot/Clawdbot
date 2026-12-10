@@ -1,4 +1,4 @@
-# Clawdbot — Accordi & Scalette
+# OFFsong — Accordi & Scalette
 
 App leggera per gestire **testi con accordi** e **scalette** dal vivo, pensata come
 alternativa più semplice e **gratuita** a OnSong. Funziona **offline** su iPad
@@ -19,10 +19,17 @@ anche senza connessione.
   (frecce / PageUp-Down / spazio) e **autoscroll**
 - 💾 **Backup**: esporta/importa tutta la libreria in un file (da tenere in File o su Google Drive)
 
+## Funziona già (Fase 2)
+- 🎼 **Import da OnSong/ChordPro** (anche più file insieme) e **incolla da siti di accordi**
+- 🎷 **Brano multi-parte** + **ruolo** Cantante/Musicista (accordi vs spartito di default)
+- 🏷️ **Tag + ordinamento**, **PDF/immagini** come spartiti del brano
+- 🥁 **Pulsazione visiva del tempo** (BPM) all'apertura del brano
+- ⤴ **Condivisione** brano/scaletta/libreria via **AirDrop/File** (con gli spartiti)
+- 🔀 **Merge intelligente**: unendo i repertori i brani non si duplicano, si arricchiscono (ID condiviso stabile)
+- ⬛ **QR code / link** per passare un brano al volo (jam session)
+
 ## Prossime fasi
-- Fase 2: import diretto da file OnSong/ChordPro, condivisione **AirDrop**, **QR code**
-- Fase 3: "Console" (editing da browser su Mac/PC), suggerimenti **AI** per il repertorio
-- Fase 4: rifiniture (metronomo, tracce audio, PDF) secondo necessità
+- Fase 3: "modalità band", "Console" (editing da browser su Mac/PC), suggerimenti **AI** per il repertorio
 
 ## Struttura
 ```
@@ -30,9 +37,10 @@ docs/                → la PWA (servita da GitHub Pages)
   index.html         → shell
   app.js             → logica e viste
   chordpro.js        → motore ChordPro (parsing, trasposizione, auto-formato)
-  db.js              → archivio locale (IndexedDB) + backup/ripristino
+  db.js              → archivio locale (IndexedDB) + backup/ripristino + merge
   styles.css         → temi e layout
   sw.js              → service worker (offline)
+  vendor/qrcode.js   → generatore QR (MIT, offline)
   manifest.webmanifest, icons/
 ```
 
