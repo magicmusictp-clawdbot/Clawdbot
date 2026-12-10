@@ -5,7 +5,7 @@ rules_version = '2';
 //  - Tutti (anche anonimi) LEGGONO/scaricano  -> viewer
 //  - Solo EDITOR caricano
 //  - Solo ADMIN cancella
-// Sostituisci ADMIN_UID con lo User UID dell'account admin (master password).
+// UID dell'account admin (master password). Per cambiarlo, aggiorna la stringa in isAdmin().
 // I file vivono sotto: songs/{shareId}/{fileName}
 // =============================================================================
 
@@ -13,7 +13,7 @@ service firebase.storage {
   match /b/{bucket}/o {
 
     function isSignedIn() { return request.auth != null; }
-    function isAdmin()    { return isSignedIn() && request.auth.uid == 'ADMIN_UID'; }
+    function isAdmin()    { return isSignedIn() && request.auth.uid == 'ZArTc85JFWY1kgayszwkcJrElro2'; }
     function isEditor() {
       return isAdmin() ||
         (isSignedIn() &&

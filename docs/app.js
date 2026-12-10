@@ -4,6 +4,7 @@
 import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong, importText } from './chordpro.js';
 import * as db from './db.js';
 import qrcode from './vendor/qrcode.js';
+import * as sync from './sync.js';
 
 const $app = document.getElementById('app');
 
@@ -771,6 +772,10 @@ function renderSettings(){
        <button class="btn" id="mergein">⬇︎ Unisci da un collega</button>
      </div>
      <div class="sep"></div>
+     <h2 style="font-size:17px">Sincronizzazione online (beta)</h2>
+     <p class="hint">Archivio condiviso: <b>tutti vedono</b>, solo gli <b>editor</b> autorizzati modificano, <b>nessuna cancellazione</b> se non da admin. Al ritorno online si aggiorna da solo. I PDF restano in locale (piano gratuito).</p>
+     <div id="syncbox"></div>
+     <div class="sep"></div>
      <h2 style="font-size:17px">Backup (consigliato)</h2>
      <p class="hint">Tutti i brani sono salvati <b>sul tuo iPad</b>. Esporta ogni tanto un file di backup da tenere in File o su Google Drive.</p>
      <div class="row">
@@ -801,6 +806,7 @@ function renderSettings(){
   document.getElementById('impsong').onclick = () => document.getElementById('songFile').click();
   document.getElementById('shareall').onclick = () => shareSongsFile(state.songs, state.setlists, 'repertorio-offsong');
   document.getElementById('mergein').onclick = () => document.getElementById('shareFile').click();
+  renderSyncBox(document.getElementById('syncbox'));
 }
 async function doExport(){
   const data = await db.exportAll();
@@ -982,6 +988,60 @@ function setupScoreImport(){
   };
 }
 
+/* ---- UI Sincronizzazione online ---- */
+function editorLoginSheet(){
+  const ov = openSheet('Accedi come editor', 'Serve un account autorizzato (email/password).', `
+     <label class="field"><span>Email</span><input class="input" id="se-email" type="email" autocomplete="username"></label>
+     <label class="field"><span>Password</span><input class="input" id="se-pw" type="password" autocomplete="current-password"></label>
+     <div class="row"><button class="btn primary" id="se-go">Accedi</button></div>
+     <p class="hint" id="se-err" style="color:var(--danger)"></p>`);
+  ov.querySelector('#se-go').onclick = async () => {
+    const email = ov.querySelector('#se-email').value.trim();
+    const pw = ov.querySelector('#se-pw').value;
+    const err = ov.querySelector('#se-err'); err.textContent = 'Accesso in corso…';
+    try { await sync.signInEditor(email, pw); ov.remove(); toast('Accesso editor effettuato'); }
+    catch(e){ err.textContent = 'Accesso fallito: ' + (e.code || e.message); }
+  };
+}
+function renderSyncBox(box, st){
+  if (!box) return;
+  st = st || sync.syncState();
+  if (!st.enabled){
+    box.innerHTML = `<div class="row"><button class="btn" id="sync-on">☁️ Attiva sincronizzazione</button></div>`;
+    box.querySelector('#sync-on').onclick = async () => {
+      try { await sync.enableSync(); toast('Sincronizzazione attivata'); }
+      catch(e){ alert('Errore: ' + e.message); }
+    };
+    return;
+  }
+  const ruolo = st.role === 'editor' ? ('Editor' + (st.email ? ` (${st.email})` : '')) : 'Viewer (sola lettura)';
+  const stato = st.syncing ? 'sincronizzo…' : (st.online ? 'online' : 'offline');
+  const last = st.lastSync ? new Date(st.lastSync).toLocaleTimeString() : '—';
+  box.innerHTML = `
+     <p class="hint">Stato: <b>${esc(stato)}</b> · Ruolo: <b>${esc(ruolo)}</b> · Ultimo sync: ${esc(last)}${st.lastError ? ` · <span style="color:var(--danger)">${esc(st.lastError)}</span>` : ''}</p>
+     <div class="row">
+       <button class="btn" id="sync-now" ${st.online ? '' : 'disabled'}>↻ Sincronizza ora</button>
+       ${st.role === 'editor'
+         ? `<button class="btn" id="sync-push">⬆︎ Carica la mia libreria</button><button class="btn ghost" id="sync-logout">Esci da editor</button>`
+         : `<button class="btn" id="sync-login">🔑 Accedi come editor</button>`}
+       <button class="btn ghost danger" id="sync-off">Disattiva</button>
+     </div>`;
+  box.querySelector('#sync-now').onclick = () => sync.syncNow();
+  box.querySelector('#sync-off').onclick = async () => { await sync.disableSync(); toast('Sincronizzazione disattivata'); };
+  const login = box.querySelector('#sync-login'); if (login) login.onclick = editorLoginSheet;
+  const logout = box.querySelector('#sync-logout'); if (logout) logout.onclick = async () => { await sync.signOutEditor(); toast('Uscito da editor'); };
+  const push = box.querySelector('#sync-push');
+  if (push) push.onclick = async () => {
+    push.disabled = true; const label = push.textContent; push.textContent = 'Carico…';
+    try {
+      const n = await sync.pushAll((i,t) => { push.textContent = `Carico… ${i}/${t}`; });
+      toast('Caricati ' + n + ' brani sul cloud');
+    } catch(e){
+      alert('Caricamento fallito: ' + (e.code || e.message) + '\n(Serve essere editor autorizzato e le regole pubblicate.)');
+    } finally { push.disabled = false; push.textContent = label; renderSyncBox(box); }
+  };
+}
+
 /* ---- Scelta ruolo alla prima apertura ---- */
 function askRole(){
   const ov = document.createElement('div');
@@ -1111,6 +1171,15 @@ async function init(){
   // Se l'app è già aperta e si apre un link #song=/#import=, importa senza ricaricare.
   window.addEventListener('hashchange', () => { importFromUrl(); });
   if (!state.prefs.role) askRole();
+
+  // Sincronizzazione online: aggiorna il riquadro Impostazioni ad ogni cambio di stato,
+  // ridisegna la libreria quando arrivano dati dal cloud, e riavvia il sync se era attivo.
+  sync.onSyncState(st => {
+    const box = document.getElementById('syncbox');
+    if (box) renderSyncBox(box, st);
+    if (st && st.dataChanged) refreshData().then(render);
+  });
+  sync.initSyncIfEnabled().catch(() => { /* il cloud è opzionale: l'app resta offline */ });
 
   if ('serviceWorker' in navigator){
     try { await navigator.serviceWorker.register('./sw.js'); } catch(e){ /* offline fallback non critico */ }

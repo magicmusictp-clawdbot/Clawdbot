@@ -7,7 +7,7 @@ rules_version = '2';
 //  - Solo gli EDITOR autorizzati creano/aggiornano (brani, scalette, allegati)
 //  - NESSUNO cancella, e nessuno può marcare "deleted", tranne l'ADMIN
 //    (l'admin è l'account la cui password è la "master password")
-// Dopo aver creato l'account admin, sostituisci ADMIN_UID con il suo User UID.
+// UID dell'account admin (master password). Per cambiarlo, aggiorna la stringa qui sotto.
 // =============================================================================
 
 service cloud.firestore {
@@ -17,7 +17,7 @@ service cloud.firestore {
 
     // L'admin è un UID preciso: la sua password è la master password.
     function isAdmin() {
-      return isSignedIn() && request.auth.uid == 'ADMIN_UID';
+      return isSignedIn() && request.auth.uid == 'ZArTc85JFWY1kgayszwkcJrElro2';
     }
 
     // Editor = admin, oppure un uid presente nella collezione /editors.
