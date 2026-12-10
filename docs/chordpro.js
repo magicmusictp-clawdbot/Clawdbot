@@ -151,6 +151,53 @@ export function autoFormat(text){
   return out.join('\n');
 }
 
+// --- Import da OnSong -------------------------------------------------------
+// OnSong usa intestazioni di sezione come righe di testo semplice
+// (Intro, Verse, Chorus, ...) e a volte accordi "nudi" senza parentesi.
+const ONSONG_SECTION = {
+  chorus:'start_of_chorus', ritornello:'start_of_chorus', refrain:'start_of_chorus', rit:'start_of_chorus',
+  verse:'start_of_verse', verso:'start_of_verse', strofa:'start_of_verse',
+  bridge:'start_of_bridge', ponte:'start_of_bridge'
+};
+const ONSONG_GENERIC = new Set([
+  'intro','interlude','interludio','break','stacco','coda','outro','finale','ending',
+  'pre-chorus','prechorus','pre chorus','solo','assolo','instrumental','strumentale',
+  'hook','vamp','tag','turnaround','riff','inciso','special','breakdown','reprise','ripresa'
+]);
+
+function onsongHeaderDirective(line){
+  const t = line.trim();
+  const m = t.match(/^([A-Za-zàèéìòùÀÈÉÌÒÙ'’.\/ -]+?)\s*(\d+)?\s*:?\s*$/);
+  if (!m) return null;
+  const key = m[1].trim().toLowerCase().replace(/[’']/g, "'");
+  const raw = t.replace(/\s*:\s*$/, '');
+  if (ONSONG_SECTION[key]) return `{${ONSONG_SECTION[key]}: ${raw}}`;
+  if (ONSONG_GENERIC.has(key)) return `{start_of_section: ${raw}}`;
+  return null;
+}
+function wrapBareChordLine(line){
+  return line.trim().split(/\s+/)
+    .map(tok => (isChordToken(tok) && !/^x\d+$/i.test(tok) && tok !== '%') ? `[${tok}]` : tok)
+    .join('  ');
+}
+
+/** Normalizza un file ChordPro esportato da OnSong nel nostro formato. */
+export function importOnSong(text){
+  const lines = (text || '').split(/\r?\n/);
+  const out = [];
+  for (const raw of lines){
+    const line = raw.replace(/\s+$/, '');
+    if (/^\s*\{/.test(line)){ out.push(line); continue; }     // direttiva: invariata
+    const hd = onsongHeaderDirective(line);
+    if (hd){ out.push(hd); continue; }                         // intestazione sezione
+    if (line.trim() && !line.includes('[') && isChordLine(line)){
+      out.push(wrapBareChordLine(line)); continue;             // accordi nudi -> [accordi]
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
 // --- Parsing ChordPro -> struttura ----------------------------------------
 const META_ALIASES = {
   t: 'title', title: 'title',
@@ -164,9 +211,10 @@ const SECTION_STARTS = {
   sov: 'verse', start_of_verse: 'verse',
   sob: 'bridge', start_of_bridge: 'bridge',
   sot: 'tab', start_of_tab: 'tab',
-  sog: 'grid', start_of_grid: 'grid'
+  sog: 'grid', start_of_grid: 'grid',
+  sos: 'section', start_of_section: 'section', sop: 'section', start_of_part: 'section'
 };
-const SECTION_ENDS = new Set(['eoc','end_of_chorus','eov','end_of_verse','eob','end_of_bridge','eot','end_of_tab','eog','end_of_grid']);
+const SECTION_ENDS = new Set(['eoc','end_of_chorus','eov','end_of_verse','eob','end_of_bridge','eot','end_of_tab','eog','end_of_grid','eos','end_of_section','eop','end_of_part']);
 
 function parseLyricLine(line){
   if (line.indexOf('[') === -1) return [{ chord: null, text: line }];

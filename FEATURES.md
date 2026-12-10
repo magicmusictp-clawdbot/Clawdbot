@@ -45,7 +45,8 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
    *(la richiesta del ruolo direttamente dal link/QR arriva insieme al QR, punto 7)*
 3. ✅ **Tag + ordinamento** libreria (A→Z / artista / recenti; filtri per tag)
 4. ✅ **PDF / immagini** come parti di un brano (spartiti scansionati)
-5. **Import da OnSong** — *priorità per migrare le canzoni esistenti* (serve file di esempio) — DA FARE
+5. ✅ **Import da OnSong (ChordPro)** — riconosce sezioni testuali (Intro/Verse/Chorus…), artista da `{subtitle}`,
+   accordi "nudi" strumentali, tonalità; importa anche **più file in una volta** (Impostazioni → Importa file ChordPro)
 6. **Condivisione + import-merge (AirDrop/file)** — DA FARE
    - "＋ Aggiungi il mio spartito" rapido dal brano (per il ruolo Musicista)
    - esporta/invia brano o scaletta con tutte le parti

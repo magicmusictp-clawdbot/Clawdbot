@@ -1,7 +1,7 @@
 /* =========================================================================
    app.js — Clawdbot: libreria accordi, scalette, modalità palco. Offline.
    ========================================================================= */
-import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat } from './chordpro.js';
+import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong } from './chordpro.js';
 import * as db from './db.js';
 
 const $app = document.getElementById('app');
@@ -686,6 +686,10 @@ function renderSettings(){
        <button class="btn small" id="cc-reset" style="margin-left:8px">Predefinito</button>
      </label>
      <div class="sep"></div>
+     <h2 style="font-size:17px">Importa brani (da OnSong)</h2>
+     <p class="hint">Da OnSong esporta i brani in <b>ChordPro</b> e importali qui (puoi selezionarne molti in una volta). Riconosce sezioni, tonalità e artista.</p>
+     <div class="row"><button class="btn" id="impsong">🎼 Importa file ChordPro</button></div>
+     <div class="sep"></div>
      <h2 style="font-size:17px">Backup (consigliato)</h2>
      <p class="hint">Tutti i brani sono salvati <b>sul tuo iPad</b>. Esporta ogni tanto un file di backup da tenere in File o su Google Drive.</p>
      <div class="row">
@@ -713,6 +717,7 @@ function renderSettings(){
   document.getElementById('cc-reset').onclick = () => { p.chordColor=''; savePrefs(); render(); };
   document.getElementById('exp').onclick = doExport;
   document.getElementById('imp').onclick = () => document.getElementById('importFile').click();
+  document.getElementById('impsong').onclick = () => document.getElementById('songFile').click();
 }
 async function doExport(){
   const data = await db.exportAll();
@@ -758,6 +763,35 @@ function askRole(){
   });
 }
 
+function setupSongImport(){
+  const inp = document.getElementById('songFile');
+  inp.onchange = async () => {
+    const files = [...inp.files]; inp.value = '';
+    if (!files.length) return;
+    let n = 0;
+    for (const f of files){
+      try {
+        const norm = importOnSong(await f.text());
+        const meta = parseSong(norm).meta;
+        const fallback = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        await db.putSong({
+          title: meta.title || fallback || 'Senza titolo',
+          artist: meta.artist || meta.subtitle || '',
+          key: meta.key || '',
+          bpm: parseInt(meta.tempo, 10) || null,
+          capo: parseInt(meta.capo, 10) || 0,
+          transpose: 0,
+          tags: [], media: [],
+          body: norm
+        });
+        n++;
+      } catch(e){ console.error('import fallito:', f.name, e); }
+    }
+    await refreshData(); render();
+    toast(n === 1 ? 'Importato 1 brano' : `Importati ${n} brani`);
+  };
+}
+
 /* ------------------------------ nav --------------------------------- */
 function bindNav(){
   $app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { state.view = b.dataset.go; render(); });
@@ -791,6 +825,7 @@ async function init(){
   await seedIfEmpty();
   await refreshData();
   setupImport();
+  setupSongImport();
   render();
   if (!state.prefs.role) askRole();
 
