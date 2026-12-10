@@ -53,8 +53,13 @@ async function refreshData(){
 /* ---------------- multi-parte: viste di un brano ---------------- */
 // Un brano = accordi (ChordPro, in song.body) + eventuali allegati in song.media:
 //   { id, role, kind:'image'|'pdf', name, mime, dataUrl }
+// Il corpo ha davvero testo/accordi (ignora le sole direttive {..})?
+function hasChordContent(song){
+  return (song.body || '').replace(/\{[^}]*\}/g, '').trim().length > 0;
+}
 function songViews(song){
-  const views = [{ key:'chords', label:'Accordi', kind:'chordpro' }];
+  const views = [];
+  if (hasChordContent(song)) views.push({ key:'chords', label:'Accordi', kind:'chordpro' });
   for (const m of (song.media || [])){
     views.push({
       key: m.id,
@@ -62,13 +67,13 @@ function songViews(song){
       kind: m.kind, media: m
     });
   }
+  if (!views.length) views.push({ key:'chords', label:'Accordi', kind:'chordpro' }); // brano vuoto: resta modificabile
   return views;
 }
 function defaultViewKey(song){
-  if (state.prefs.role === 'musicista'){
-    const score = (song.media || []).find(m => m.kind === 'image' || m.kind === 'pdf');
-    if (score) return score.id;
-  }
+  const firstScore = (song.media || []).find(m => m.kind === 'image' || m.kind === 'pdf');
+  // Musicista → spartito; oppure brano senza accordi ma con spartito → spartito
+  if (firstScore && (state.prefs.role === 'musicista' || !hasChordContent(song))) return firstScore.id;
   return 'chords';
 }
 function currentView(song){
