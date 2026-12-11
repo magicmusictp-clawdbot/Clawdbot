@@ -156,6 +156,11 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .media iframe{ width:100%; height:80vh; border:1px solid var(--border); border-radius:10px; background:#fff; }
 .perform .media{ padding-bottom:0; }
 .perform .media iframe{ height:82vh; }
+/* PDF disegnato a tutta larghezza (niente barra del visualizzatore) */
+.pdfwrap{ width:100%; align-items:stretch; }
+.pdfdoc{ width:100%; display:flex; flex-direction:column; gap:10px; }
+.pdfpage{ display:block; width:100%; height:auto; border-radius:8px; border:1px solid var(--border); background:#fff; }
+.perform .pdfdoc{ gap:12px; }
 .small-input{ padding:7px 10px; min-height:36px; font-size:14px; }
 
 /* ---- Modalità esecuzione (palco) ---- */

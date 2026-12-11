@@ -279,11 +279,79 @@ async function openSong(id, fromSetlistId){
   state.songViewKey = defaultViewKey(state.currentSong);
   render();
 }
+/* Registro temporaneo dei PDF da disegnare (il dataUrl è troppo grande per un attributo). */
+const _pdfReg = {}; let _pdfSeq = 0;
+
 function mediaHtml(media){
   if (media.kind === 'image')
     return `<div class="media"><img src="${media.dataUrl}" alt="${esc(media.role||'spartito')}"></div>`;
-  return `<div class="media"><iframe src="${media.dataUrl}" title="${esc(media.role||'spartito')}"></iframe>
-    <a class="btn small" href="${media.dataUrl}" download="${esc(media.name||'spartito.pdf')}" style="margin-top:8px">Apri / scarica PDF</a></div>`;
+  // PDF: disegnato a tutta larghezza su canvas (niente barra del visualizzatore, grande anche su tablet).
+  const pid = 'pdf' + (++_pdfSeq);
+  _pdfReg[pid] = media.dataUrl;
+  return `<div class="media pdfwrap">
+    <div class="pdfdoc" data-pdf="${pid}"><p class="hint" style="text-align:center">Carico lo spartito…</p></div>
+    <a class="btn small ghost" href="${media.dataUrl}" download="${esc(media.name||'spartito.pdf')}" style="margin-top:8px">⤓ Apri / scarica PDF</a>
+  </div>`;
+}
+
+/* Carica PDF.js (dal vendor, offline) una sola volta. */
+let _pdfLib = null;
+function loadPdfLib(){
+  if (_pdfLib) return _pdfLib;
+  _pdfLib = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/pdf.js';
+    s.onload = () => {
+      const lib = window.pdfjsLib;
+      if (!lib) return reject(new Error('pdfjsLib non disponibile'));
+      try { lib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.js'; } catch(e){}
+      resolve(lib);
+    };
+    s.onerror = () => reject(new Error('Caricamento PDF.js fallito'));
+    document.head.appendChild(s);
+  });
+  return _pdfLib;
+}
+
+function dataUrlToUint8(dataUrl){
+  const b64 = (dataUrl.split(',')[1]) || '';
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
+}
+
+/* Disegna tutte le pagine del PDF dentro `el`, adattandole alla larghezza. */
+async function renderPdfDoc(el, dataUrl){
+  if (!el || !dataUrl) return;
+  try {
+    const lib = await loadPdfLib();
+    const pdf = await lib.getDocument({ data: dataUrlToUint8(dataUrl) }).promise;
+    el.innerHTML = '';
+    const width = Math.max(el.clientWidth || (el.parentElement && el.parentElement.clientWidth) || 0, 320);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for (let p = 1; p <= pdf.numPages; p++){
+      const page = await pdf.getPage(p);
+      const base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: (width / base.width) * dpr });
+      const canvas = document.createElement('canvas');
+      canvas.className = 'pdfpage';
+      canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+      el.appendChild(canvas);
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    }
+  } catch(e){
+    el.innerHTML = '<p class="hint" style="text-align:center">Non riesco a mostrare il PDF qui. Usa «⤓ Apri / scarica PDF».</p>';
+  }
+}
+
+/* Avvia il disegno dei PDF presenti nella parte di pagina appena renderizzata. */
+function hydratePdfs(root){
+  (root || document).querySelectorAll('.pdfdoc[data-pdf]').forEach(el => {
+    if (el.dataset.done) return;
+    const src = _pdfReg[el.dataset.pdf];
+    if (src){ el.dataset.done = '1'; renderPdfDoc(el, src); }
+  });
 }
 function viewChips(song){
   const views = songViews(song);
@@ -348,6 +416,7 @@ function renderSong(){
   $app.querySelector('[data-share]').onclick = () => shareSongMenu(song);
   $app.querySelector('[data-addscore]').onclick = () => { _pendingScoreSong = song; document.getElementById('scoreFile').click(); };
   enablePinchZoom($app.querySelector('.sheet'));   // pinch-to-zoom sul testo
+  hydratePdfs($app);                                // disegna eventuali spartiti PDF
   $app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.songViewKey = b.dataset.view; render(); });
   if (isChords){
     $app.querySelector('[data-tr="-1"]').onclick = () => adjust('transpose', -1);
@@ -777,6 +846,7 @@ function buildPerform(){
       <button class="btn ghost sq" id="p-next" ${p.index>=p.list.length-1?'disabled':''}>Succ ›</button>
     </div>`;
   document.body.appendChild(performEl);
+  hydratePdfs(performEl);                                   // disegna lo spartito PDF anche sul palco
   performEl.querySelector('#p-exit').onclick = closePerform;
   performEl.querySelector('#p-prev').onclick = () => gotoSong(-1);
   performEl.querySelector('#p-next').onclick = () => gotoSong(+1);
