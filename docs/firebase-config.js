@@ -11,7 +11,7 @@ export const firebaseConfig = {
 // Versione SDK Firebase caricata (da CDN gstatic, solo quando online).
 export const FIREBASE_VERSION = "10.12.5";
 
-// UID dell'account admin (master password). NON è segreto: è solo un identificativo.
-// Serve al client per riconoscere subito l'admin come editor. La sicurezza vera
-// è nelle regole Firestore.
+// Account admin (master). NON è segreto: sono solo identificativi. La sicurezza
+// vera è nelle regole Firestore. L'admin è riconosciuto per UID oppure per email.
 export const ADMIN_UID = "ZArTc85JFWY1kgayszwkcJrElro2";
+export const ADMIN_EMAIL = "magicmusictp@gmail.com";

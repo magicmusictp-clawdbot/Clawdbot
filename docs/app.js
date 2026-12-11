@@ -423,7 +423,7 @@ function renderSong(){
       ? `<button class="btn ghost sq" data-backset="1">‹</button>`
       : `<button class="btn ghost sq" data-go="library">‹</button>`,
     `<button class="btn ghost sq" data-edit="1" title="Modifica">✏️</button>
-     <button class="btn primary small" data-perform="1">▶ Esegui</button>`) +
+     <button class="btn primary small" data-perform="1">▶ FULLpage</button>`) +
    `<div class="content">
      <div class="songhead">
        <div class="t">${esc(song.title || 'Senza titolo')}</div>
@@ -665,6 +665,7 @@ function renderSetlists(){
     const name = prompt('Nome del repertorio:', 'Serata ' + new Date().toLocaleDateString('it-IT'));
     if (!name) return;
     const sl = await db.putSetlist({ name, songIds: [] });
+    try { if (sync.syncState().isAdmin) await sync.clearSetlistTombstones(name); } catch(e){}
     await refreshData(); state.setlistId = sl.id; state.view = 'setlist'; render();
   };
   $app.querySelector('[data-impsl]').onclick = () => importSetlistSheet();
@@ -740,6 +741,7 @@ function importSetlistSheet(){
     msg.style.color = 'var(--muted)'; msg.textContent = 'Abbino i brani…';
     try {
       const r = await importSetlistFromTitles(name, titles);
+      try { if (sync.syncState().isAdmin) await sync.clearSetlistTombstones(name); } catch(e){}
       await refreshData();
       ov.remove();
       let txt = `Repertorio «${name}» creato: ${r.matched} brani abbinati.`;
@@ -790,8 +792,15 @@ function renderSetlist(){
     await db.putSetlist(sl); await refreshData(); render();
   });
   $app.querySelector('[data-delsl]').onclick = async () => {
-    if (!confirm('Eliminare il repertorio?')) return;
-    await db.deleteSetlist(sl.id); await refreshData(); state.view='setlists'; render();
+    const st = sync.syncState();
+    const shared = st.isAdmin && st.online;
+    const msg = shared
+      ? 'Eliminare il repertorio «' + sl.name + '» per TUTTI (anche sugli altri dispositivi)?'
+      : 'Eliminare il repertorio «' + sl.name + '» (solo su questo dispositivo)?';
+    if (!confirm(msg)) return;
+    await db.deleteSetlist(sl.id);
+    if (shared){ try { await sync.deleteSetlistShared(sl.name); } catch(e){ alert('Eliminato in locale, ma non sul cloud: ' + (e.message||e.code)); } }
+    await refreshData(); state.view='setlists'; render();
   };
   $app.querySelector('[data-rensl]').onclick = async () => {
     const n = prompt('Nuovo nome:', sl.name); if (!n) return;
@@ -1313,8 +1322,14 @@ function renderAdminBox(box, st){
       </div>
       <p class="hint" id="adm-msg"></p>
       <h3 style="font-size:15px;margin-top:14px">Membri attuali</h3>
-      <div id="adm-members"><p class="hint">—</p></div>`;
+      <div id="adm-members"><p class="hint">—</p></div>
+      <div class="sep"></div>
+      <h3 style="font-size:15px">Repertori sul cloud</h3>
+      <p class="hint">Elimina i repertori condivisi (es. quelli vuoti rimasti). Sparisce per tutti al prossimo sync.</p>
+      <div class="row"><button class="btn" id="adm-sl-refresh">↻ Aggiorna repertori cloud</button></div>
+      <div id="adm-setlists"><p class="hint">—</p></div>`;
     box.querySelector('#adm-refresh').onclick = () => loadAdminLists(box);
+    box.querySelector('#adm-sl-refresh').onclick = () => loadCloudSetlists(box);
     const addv = box.querySelector('#adm-add-v');
     const adde = box.querySelector('#adm-add-e');
     const doAdd = async (role) => {
@@ -1404,6 +1419,35 @@ async function loadAdminLists(box){
       }
     } catch(e){ mem.innerHTML = `<p class="hint" style="color:var(--danger)">Impossibile leggere i membri: ${esc(e.message||e.code)}</p>`; }
   }
+  loadCloudSetlists(box);
+}
+
+async function loadCloudSetlists(box){
+  const el = box.querySelector('#adm-setlists');
+  if (!el) return;
+  el.innerHTML = '<p class="hint">Carico…</p>';
+  try {
+    const list = await sync.listCloudSetlists();
+    const live = list.filter(x => !x.deleted);
+    if (!live.length){ el.innerHTML = '<p class="hint">Nessun repertorio sul cloud.</p>'; return; }
+    el.innerHTML = live.map(s => `
+      <div class="admrow" data-name="${esc(s.name)}">
+        <div><b>${esc(s.name)}</b> · <span class="hint">${s.count} brani</span></div>
+        <div class="row"><button class="btn small ghost danger" data-act="delsl">Elimina per tutti</button></div>
+      </div>`).join('');
+    el.querySelectorAll('.admrow').forEach(rowEl => {
+      rowEl.querySelector('[data-act="delsl"]').onclick = async () => {
+        const name = rowEl.dataset.name;
+        if (!confirm('Eliminare il repertorio «' + name + '» per TUTTI (anche in locale, al prossimo sync)?')) return;
+        try {
+          await sync.deleteSetlistShared(name);
+          // rimuovi anche eventuale copia locale con quel nome
+          for (const s of state.setlists){ if ((s.name||'').toLowerCase().trim() === name.toLowerCase().trim()) await db.deleteSetlist(s.id); }
+          await refreshData(); loadCloudSetlists(box);
+        } catch(e){ alert('Errore: ' + (e.message||e.code)); }
+      };
+    });
+  } catch(e){ el.innerHTML = `<p class="hint" style="color:var(--danger)">Impossibile leggere i repertori: ${esc(e.message||e.code)}</p>`; }
 }
 
 /* ---- Scelta ruolo alla prima apertura ---- */

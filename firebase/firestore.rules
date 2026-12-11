@@ -17,9 +17,14 @@ service cloud.firestore {
 
     function isSignedIn() { return request.auth != null; }
 
-    // L'admin è un UID preciso: la sua password è la master password.
+    // L'admin è riconosciuto per UID oppure per email (magicmusictp): può fare
+    // anche le operazioni distruttive (cancellare brani/repertori).
     function isAdmin() {
-      return isSignedIn() && request.auth.uid == 'ZArTc85JFWY1kgayszwkcJrElro2';
+      return isSignedIn() && (
+        request.auth.uid == 'ZArTc85JFWY1kgayszwkcJrElro2' ||
+        (request.auth.token.email != null &&
+         request.auth.token.email.lower() == 'magicmusictp@gmail.com')
+      );
     }
 
     // Chiave membro = email (minuscolo) dell'account loggato.

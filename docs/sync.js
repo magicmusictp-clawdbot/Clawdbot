@@ -14,7 +14,15 @@
      (vedi invite.js), che può solo creare una richiesta, non leggere contenuti.
    ========================================================================= */
 import * as db from './db.js';
-import { firebaseConfig, FIREBASE_VERSION as V, ADMIN_UID } from './firebase-config.js';
+import { firebaseConfig, FIREBASE_VERSION as V, ADMIN_UID, ADMIN_EMAIL } from './firebase-config.js';
+
+/* L'admin è riconosciuto per UID oppure per email (magicmusictp). */
+function isAdminUser(u){
+  if (!u) return false;
+  if (u.uid === ADMIN_UID) return true;
+  const e = (u.email || '').trim().toLowerCase();
+  return !!e && e === (ADMIN_EMAIL || '').toLowerCase();
+}
 
 let _fb = null;
 const S = {
@@ -67,7 +75,7 @@ export async function enableSync(){
       emit(); return;
     }
     S.signedIn = true; S.ready = true; S.email = u.email || null; S.uid = u.uid;
-    S.isAdmin = (u.uid === ADMIN_UID);
+    S.isAdmin = isAdminUser(u);
     emit();
     S.role = S.isAdmin ? 'editor' : await resolveRole(u.email);
     emit();
@@ -127,7 +135,12 @@ async function pullAll(){
   let n = 0;
   for (const d of songsSnap.docs){
     const x = d.data();
-    if (x.deleted) continue;                 // tombstone admin: non cancelliamo in locale in v1
+    if (x.deleted){                          // tombstone admin: rimuovi anche in locale
+      const all = await db.allSongs();
+      const hit = all.find(s => s.shareId === d.id);
+      if (hit) await db.deleteSong(hit.id);
+      continue;
+    }
     const res = await db.mergeSong({
       shareId: d.id,
       title: x.title || '', artist: x.artist || '', key: x.key || '',
@@ -163,16 +176,26 @@ async function pullAll(){
   const mapRefs = arr => (arr || []).map(ref => shareToId.get(ref) || ref);
   const slSnap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
   const locals = await db.allSetlists();
+  const deletedNames = new Set(), liveNames = new Set();
   for (const d of slSnap.docs){
-    const x = d.data(); if (x.deleted) continue;
-    const incoming = mapRefs(x.songIds);
+    const x = d.data();
     const name = (x.name || '').toLowerCase().trim();
+    if (x.deleted){ deletedNames.add(name); continue; }
+    liveNames.add(name);
+    const incoming = mapRefs(x.songIds);
     const ex = locals.find(s => (s.name || '').toLowerCase().trim() === name);
     if (ex){
       const set = new Set([...(ex.songIds || []), ...incoming]);
       ex.songIds = [...set]; await db.putSetlist(ex);
     } else {
       await db.putSetlist({ name: x.name || 'Scaletta', songIds: incoming });
+    }
+  }
+  // Repertori eliminati dall'admin (tombstone) e non ricreati: rimuovili in locale.
+  for (const name of deletedNames){
+    if (liveNames.has(name)) continue;
+    for (const s of await db.allSetlists()){
+      if ((s.name || '').toLowerCase().trim() === name) await db.deleteSetlist(s.id);
     }
   }
   return n;
@@ -264,6 +287,63 @@ export async function syncNow(){
    FUNZIONI ADMIN (solo per l'account admin — le regole lo impongono lato server)
    ========================================================================= */
 
+/* È admin la sessione attuale? (per UID o per email) */
+export function amAdmin(){
+  return S.isAdmin;
+}
+
+/* Elimina un BRANO dal cloud (tombstone): sparisce anche sugli altri al sync.
+   Solo l'admin (le regole lo impongono). */
+export async function deleteSongShared(shareId){
+  if (!shareId) return;
+  const { fs, dbInst, authInst } = await loadSdk();
+  if (!isAdminUser(authInst.currentUser)) throw new Error('Solo l’admin può eliminare dall’archivio condiviso.');
+  await fs.setDoc(fs.doc(dbInst, 'songs', shareId), { deleted: true, updatedAt: fs.serverTimestamp() }, { merge: true });
+}
+
+/* Elimina un REPERTORIO dal cloud (tombstone su tutti i documenti con quel nome):
+   sparisce anche sugli altri al sync. Solo l'admin. */
+export async function deleteSetlistShared(name){
+  const nm = (name || '').trim(); if (!nm) return;
+  const { fs, dbInst, authInst } = await loadSdk();
+  if (!isAdminUser(authInst.currentUser)) throw new Error('Solo l’admin può eliminare dall’archivio condiviso.');
+  const snap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
+  const low = nm.toLowerCase();
+  for (const d of snap.docs){
+    if (((d.data().name || '').trim().toLowerCase()) === low){
+      await fs.setDoc(fs.doc(dbInst, 'setlists', d.id), { deleted: true, name: d.data().name || nm, updatedAt: fs.serverTimestamp() }, { merge: true });
+    }
+  }
+}
+
+/* Riattiva un nome di repertorio precedentemente eliminato (quando se ne ricrea
+   uno con lo stesso nome), così non viene più rimosso al sync. Solo l'admin. */
+export async function clearSetlistTombstones(name){
+  const nm = (name || '').trim(); if (!nm) return;
+  try {
+    const { fs, dbInst, authInst } = await loadSdk();
+    if (!isAdminUser(authInst.currentUser)) return;
+    const snap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
+    const low = nm.toLowerCase();
+    for (const d of snap.docs){
+      const x = d.data();
+      if (x.deleted && ((x.name || '').trim().toLowerCase()) === low){
+        await fs.setDoc(fs.doc(dbInst, 'setlists', d.id), { deleted: false }, { merge: true });
+      }
+    }
+  } catch(e){ /* non bloccante */ }
+}
+
+/* Elenca i repertori presenti sul cloud (per ripulire gli orfani). Solo l'admin. */
+export async function listCloudSetlists(){
+  const { fs, dbInst } = await loadSdk();
+  const snap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
+  const out = [];
+  snap.forEach(d => { const x = d.data() || {}; out.push({ id: d.id, name: x.name || '(senza nome)', count: (x.songIds || []).length, deleted: !!x.deleted }); });
+  out.sort((a, b) => a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }));
+  return out;
+}
+
 /* Elenca le richieste di invito ricevute (più recenti prima). */
 export async function listInviteRequests(){
   const { fs, dbInst } = await loadSdk();
@@ -314,7 +394,7 @@ export async function approveMember(email, role){
   email = (email || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email non valida.');
   const { app, auth, fs, authInst, dbInst } = await loadSdk();
-  if (!authInst.currentUser || authInst.currentUser.uid !== ADMIN_UID){
+  if (!isAdminUser(authInst.currentUser)){
     throw new Error('Solo l’admin può approvare i membri.');
   }
   const key = emailKey(email);
