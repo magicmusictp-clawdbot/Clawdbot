@@ -784,7 +784,7 @@ function renderSettings(){
      </div>
      <div class="sep"></div>
      <h2 style="font-size:17px">Sincronizzazione online (beta)</h2>
-     <p class="hint">Archivio condiviso: <b>tutti vedono</b>, solo gli <b>editor</b> autorizzati modificano, <b>nessuna cancellazione</b> se non da admin. Al ritorno online si aggiorna da solo. I PDF restano in locale (piano gratuito).</p>
+     <p class="hint">Archivio condiviso <b>solo su invito</b>: vedono i contenuti solo gli account approvati, solo gli <b>editor</b> autorizzati modificano, <b>nessuna cancellazione</b> se non da admin. Al ritorno online si aggiorna da solo. I PDF restano in locale (piano gratuito).</p>
      <div id="syncbox"></div>
      <div class="sep"></div>
      <h2 style="font-size:17px">Backup (consigliato)</h2>
@@ -1044,10 +1044,11 @@ function renderSyncBox(box, st){
     box.innerHTML = `<p class="hint">Stato: <b>${esc(stato)}</b> · Non connesso. Accedi con l'account che ti è stato invitato.</p>
        <div class="row">
          <button class="btn primary" id="sync-login">🔑 Accedi</button>
-         <a class="btn" href="invite.html">✉️ Richiedi invito</a>
+         <button class="btn" id="sync-invite">✉️ Richiedi invito</button>
          <button class="btn ghost danger" id="sync-off">Disattiva</button>
        </div>`;
     box.querySelector('#sync-login').onclick = loginSheet;
+    box.querySelector('#sync-invite').onclick = () => { window.location.href = 'invite.html'; };
     box.querySelector('#sync-off').onclick = async () => { await sync.disableSync(); toast('Sincronizzazione disattivata'); };
     return;
   }
