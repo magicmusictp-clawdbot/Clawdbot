@@ -1364,12 +1364,15 @@ function renderAdminBox(box, st){
 async function approveFlow(box, email, role, reqId){
   const msg = box.querySelector('#adm-msg');
   if (!email){ msg.style.color = 'var(--danger)'; msg.textContent = 'Inserisci un\'email.'; return; }
-  msg.style.color = 'var(--muted)'; msg.textContent = 'Creo l\'account e invio l\'email…';
+  msg.style.color = 'var(--muted)'; msg.textContent = 'Salvo il ruolo…';
   try {
     const r = await sync.approveMember(email, role);
     if (reqId){ try { await sync.deleteInviteRequest(reqId); } catch(e){} }
     msg.style.color = 'var(--muted)';
-    msg.textContent = `Fatto: ${email} abilitato come ${r.role}. Gli ho inviato l'email per impostare la password.`;
+    let t = `✓ ${email} abilitato come ${r.role === 'editor' ? 'Editor' : 'Viewer'}.`;
+    if (r.emailed) t += ' Email per impostare la password inviata.';
+    else t += ' (Email NON inviata' + (r.note ? ': ' + r.note : '') + '. Se non ha già una password, impostagliela dalla Console Firebase → Authentication.)';
+    msg.textContent = t;
     const inp = box.querySelector('#adm-email'); if (inp) inp.value = '';
     loadAdminLists(box);
   } catch(e){

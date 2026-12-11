@@ -51,6 +51,15 @@ async function loadSdk(){
 /* Chiave membro = email normalizzata (minuscolo, senza spazi). */
 function emailKey(email){ return (email || '').trim().toLowerCase(); }
 
+/* Esegue una promise con un tetto di tempo: se supera ms, rifiuta (così un
+   passaggio di rete che si impianta non blocca l'intera operazione). */
+function withTimeout(promise, ms, label){
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => setTimeout(() => rej(new Error((label||'operazione') + ': tempo scaduto')), ms))
+  ]);
+}
+
 /* Determina il ruolo dell'utente loggato leggendo /editors e /members PER EMAIL. */
 async function resolveRole(email){
   const key = emailKey(email);
@@ -441,32 +450,40 @@ export async function approveMember(email, role){
     throw new Error('Solo l’admin può approvare i membri.');
   }
   const key = emailKey(email);
-  // Assicura un account di login per questa email (se già esiste, va bene).
-  let created = false;
-  const second = app.initializeApp(firebaseConfig, 'offsong-approver-' + Date.now());
-  const secondAuth = auth.getAuth(second);
-  try {
-    const tmpPw = 'Tmp!' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-    await auth.createUserWithEmailAndPassword(secondAuth, email, tmpPw);
-    created = true;
-    await auth.signOut(secondAuth).catch(() => {});
-  } catch(e){
-    if (e.code !== 'auth/email-already-in-use'){
-      await app.deleteApp(second).catch(() => {});
-      throw e;
-    }
-    // Account già esistente: nessun problema, si procede comunque.
-  }
-  await app.deleteApp(second).catch(() => {});
-  // Scrive il ruolo (per email). Un solo ruolo alla volta: rimuove dall'altra collezione.
   const want  = (role === 'editor') ? 'editor' : 'viewer';
   const coll  = (want === 'editor') ? 'editors' : 'members';
   const other = (want === 'editor') ? 'members' : 'editors';
+
+  // 1) ESSENZIALE: scrivi subito il ruolo (per email). Se questo fallisce
+  //    (permessi/offline) è un errore vero e va mostrato. Un solo ruolo alla
+  //    volta: rimuove dall'altra collezione.
   await fs.setDoc(fs.doc(dbInst, coll, key), { email, role: want, addedAt: fs.serverTimestamp() });
   await fs.deleteDoc(fs.doc(dbInst, other, key)).catch(() => {});
-  // Invia (o re-invia) l'email per impostare la password.
-  try { await auth.sendPasswordResetEmail(authInst, email); } catch(e){ /* non bloccante */ }
-  return { email, role: want, created };
+
+  // 2) EXTRA, NON bloccante (con timeout): assicura un account di login e manda
+  //    l'email per la password. Se l'account esiste già o l'email non parte,
+  //    non è un problema: il ruolo è comunque salvato.
+  let created = false, emailed = false, note = '';
+  try {
+    await withTimeout((async () => {
+      const second = app.initializeApp(firebaseConfig, 'offsong-approver-' + Date.now());
+      const secondAuth = auth.getAuth(second);
+      try {
+        const tmpPw = 'Tmp!' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+        await auth.createUserWithEmailAndPassword(secondAuth, email, tmpPw);
+        created = true;
+        await auth.signOut(secondAuth).catch(() => {});
+      } catch(e){
+        if (e.code !== 'auth/email-already-in-use') note = e.code || e.message;
+      }
+      await app.deleteApp(second).catch(() => {});
+    })(), 9000, 'creazione account');
+  } catch(e){ if (!note) note = e.message; }
+
+  try { await withTimeout(auth.sendPasswordResetEmail(authInst, email), 9000, 'invio email'); emailed = true; }
+  catch(e){ if (!note) note = (e.code || e.message); }
+
+  return { email, role: want, created, emailed, note };
 }
 
 /* ---- Avvio automatico se l'utente aveva attivato la sync ---- */
