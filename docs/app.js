@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v33';
+const APP_VERSION = 'v34';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -1841,6 +1841,23 @@ Was [G]blind but [D]now I [G]see
   for (const s of samples) await db.putSong(s);
 }
 
+/* Converte in MAIUSCOLO i titoli già in libreria. Gira UNA volta sola
+   (flag durevole), e tocca solo i brani che non sono già maiuscoli: così la
+   sincronizzazione ricarica soltanto quei pochi, senza sprecare quota. */
+async function uppercaseTitlesOnce(){
+  try {
+    if (await db.getPref('titlesUppercased', false)) return 0;
+    const songs = await db.allSongs();
+    let n = 0;
+    for (const s of songs){
+      const up = (s.title || '').toUpperCase();
+      if (s.title !== up){ s.title = up; await db.putSong(s); n++; }
+    }
+    await db.setPref('titlesUppercased', true);
+    return n;
+  } catch(e){ return 0; }
+}
+
 async function init(){
   try {
     state.prefs = await db.getPref('prefs', state.prefs) || state.prefs;
@@ -1849,12 +1866,14 @@ async function init(){
   applyPrefs();
   if (GIG) await loadGigLibrary();    // modalità palco: la libreria arriva dal cervello
   await seedIfEmpty();
+  const upN = await uppercaseTitlesOnce();   // converte in MAIUSCOLO i titoli già inseriti (una volta)
   await refreshData();
   setupImport();
   setupSongImport();
   setupShareImport();
   setupScoreImport();
   render();
+  if (upN) toast(`${upN} titoli convertiti in MAIUSCOLO`);
   await importFromUrl();
   // Se l'app è già aperta e si apre un link #song=/#import=, importa senza ricaricare.
   window.addEventListener('hashchange', () => { importFromUrl(); });
