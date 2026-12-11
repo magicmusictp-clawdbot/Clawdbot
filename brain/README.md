@@ -49,8 +49,21 @@ potrebbe isolare i dispositivi, quindi la via sicura è:
 4. Tieni Termux aperto durante la serata. (Per non far spegnere lo schermo/CPU:
    `termux-wake-lock`.)
 
-Aggiornare in futuro: `cd Clawdbot && git pull`.
-Ogni serata successiva basta: `cd Clawdbot/brain && termux-wake-lock && node server.js`.
+#### Avvio con un solo comando (consigliato)
+
+Una volta sola, installa gli alias (copia-incolla tutto):
+```
+echo "alias cervello='bash ~/Clawdbot/brain/cervello.sh'" >> ~/.bashrc
+echo "alias aggiorna='cd ~/Clawdbot && git pull'" >> ~/.bashrc
+source ~/.bashrc
+```
+Da allora:
+- **ogni serata** digita soltanto:  `cervello`
+- per **aggiornare** l'app (a casa, con internet):  `aggiorna`
+
+Senza alias, l'avvio manuale è:
+`cd Clawdbot/brain && termux-wake-lock && node server.js`
+e l'aggiornamento: `cd Clawdbot && git pull`.
 
 ### Su PC/portatile (Windows, Mac, Linux)
 
