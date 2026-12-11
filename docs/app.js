@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v29';
+const APP_VERSION = 'v30';
 
 const state = {
   view: 'library',
@@ -251,14 +251,38 @@ function topbar(title, right = ''){
 }
 
 /* ---- Libreria ---- */
+/* Toglie l'articolo iniziale italiano dal titolo (il, lo, la, i, gli, le, un,
+   uno, una, l', un'). Serve per l'iniziale e per l'ordinamento. */
+const IT_ARTICLES = ['il','lo','la','i','gli','le','un','uno','una'];
+function stripArticle(title){
+  const t = (title || '').trim();
+  const low = t.toLowerCase();
+  let m = low.match(/^(l'|un'|l’|un’)\s*/);        // articolo con apostrofo (dritto o tipografico)
+  if (m) return t.slice(m[0].length).trim();
+  m = low.match(/^([a-zà-ÿ]+)\s+/);                // articolo + spazio
+  if (m && IT_ARTICLES.includes(m[1])) return t.slice(m[0].length).trim();
+  return t;
+}
+/* Prima lettera "utile" del titolo (senza articolo e senza accenti). */
+function titleInitial(title){
+  const t = stripArticle(title).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return t.replace(/[^a-z0-9]/g, '').charAt(0) || '';
+}
 function librarySongs(){
   const q = state.query.trim().toLowerCase();
   const byTitle = (a,b) => (a.title||'').localeCompare(b.title||'','it',{sensitivity:'base'});
+  const byStripped = (a,b) => stripArticle(a.title||'').localeCompare(stripArticle(b.title||''),'it',{sensitivity:'base'});
 
   // Filtro per tag selezionato (chip)
   let base = state.songs.filter(s => !(state.tagFilter && !(s.tags || []).includes(state.tagFilter)));
 
   if (q){
+    // UNA sola lettera = INIZIALE: tutti i brani che iniziano con quella
+    // lettera (saltando l'articolo). Da due caratteri in poi, ricerca normale.
+    if (q.length === 1){
+      const want = q.normalize('NFD').replace(/[̀-ͯ]/g, '');
+      return base.filter(s => titleInitial(s.title) === want).sort(byStripped);
+    }
     // Rango di corrispondenza: 0 = titolo, 1 = artista, 2 = tag. Esclude il resto.
     const rankOf = s => {
       if ((s.title || '').toLowerCase().includes(q))  return 0;
@@ -307,7 +331,7 @@ function renderLibrary(){
     `<div class="content">
        <div class="searchbar">
          <div class="qwrap">
-           <input class="input" id="q" placeholder="Cerca per titolo, artista o tag…" value="${esc(state.query)}">
+           <input class="input" id="q" placeholder="Cerca… (1 lettera = iniziale)" value="${esc(state.query)}">
            <button class="qclear" id="qclear" title="Cancella" aria-label="Cancella ricerca" style="${state.query?'':'display:none'}">✕</button>
          </div>
          <select class="input" id="sort" style="max-width:140px">
@@ -453,14 +477,14 @@ function renderSong(){
     const { html, targetKey } = renderSheet(song);
     body += `
      <div class="controls">
-       ${bandHtml}
        <span class="seclabel">txt &amp; chrds</span>
        <div class="ctl"><span class="lbl">Tono</span>
          <button class="btn sq small" data-tr="-1">–</button>
          <span class="val keytag">${targetKey || (t>0?'+'+t:t)}</span>
          <button class="btn sq small" data-tr="1">+</button>
        </div>
-       <button class="btn small resetbtn" data-reset="1">Reset</button>
+       <button class="btn small" data-reset="1">Reset</button>
+       ${bandHtml}
      </div>
      <div class="sheet">${html}</div>`;
   } else if (bandHtml){
