@@ -163,12 +163,13 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 }
 .pair .lyric{ font-size:var(--lyric-size); line-height:1.25; white-space:pre; }
 .chords-hidden .pair .chord{ display:none; }
-/* Riga di soli accordi (intro/stacchi): monospace, spazi preservati. */
+/* Riga di soli accordi (intro/stacchi): stesso identico stile degli accordi
+   sopra il testo (stesso font, dimensione, peso e colore). Gli spazi sono
+   preservati così gli accordi restano separati. */
 .chordrow{ margin-bottom:var(--line-gap); }
 .chordonly{
-  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
   font-size:var(--chord-size); font-weight:var(--chord-weight); color:var(--chord);
-  line-height:1.3; white-space:pre-wrap; }
+  line-height:1.1; white-space:pre-wrap; }
 .chords-hidden .chordrow{ display:none; }
 
 /* ---- Pulsazione del tempo (tondino BPM) ---- */
