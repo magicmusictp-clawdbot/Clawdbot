@@ -9,7 +9,8 @@ rules_version = '2';
 //  - NESSUNO cancella, né marca "deleted", tranne l'ADMIN (master password).
 //  - Chiunque (anche anonimo) può SOLO inviare una richiesta di invito
 //    in /invite_requests; solo l'admin la legge.
-// UID dell'account admin: per cambiarlo, aggiorna la stringa in isAdmin().
+// Admin riconosciuto SOLO per email (un UID può appartenere alla persona
+// sbagliata). Per cambiarlo, aggiorna l'email in isAdmin().
 // =============================================================================
 
 service cloud.firestore {
@@ -17,14 +18,13 @@ service cloud.firestore {
 
     function isSignedIn() { return request.auth != null; }
 
-    // L'admin è riconosciuto per UID oppure per email (magicmusictp): può fare
-    // anche le operazioni distruttive (cancellare brani/repertori).
+    // L'admin è riconosciuto SOLO per email (magicmusictp): può fare anche le
+    // operazioni distruttive (cancellare brani/repertori). Niente UID: un UID
+    // può essere di un'altra persona e darle per errore i permessi admin.
     function isAdmin() {
-      return isSignedIn() && (
-        request.auth.uid == 'ZArTc85JFWY1kgayszwkcJrElro2' ||
-        (request.auth.token.email != null &&
-         request.auth.token.email.lower() == 'magicmusictp@gmail.com')
-      );
+      return isSignedIn() &&
+        request.auth.token.email != null &&
+        request.auth.token.email.lower() == 'magicmusictp@gmail.com';
     }
 
     // Chiave membro = email (minuscolo) dell'account loggato.

@@ -19,7 +19,7 @@ import { firebaseConfig, FIREBASE_VERSION as V, ADMIN_UID, ADMIN_EMAIL } from '.
 /* L'admin è riconosciuto per UID oppure per email (magicmusictp). */
 function isAdminUser(u){
   if (!u) return false;
-  if (u.uid === ADMIN_UID) return true;
+  if (ADMIN_UID && u.uid === ADMIN_UID) return true;   // solo se un UID è davvero impostato
   const e = (u.email || '').trim().toLowerCase();
   return !!e && e === (ADMIN_EMAIL || '').toLowerCase();
 }
