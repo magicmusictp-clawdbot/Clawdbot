@@ -1,5 +1,5 @@
-// Matrice delle regole Firestore (ID03). I test "todo" descrivono il comportamento VOLUTO per
-// i rischi aperti dell'audit (R2, R4): oggi falliscono e non bloccano la suite; F0-2 li chiude.
+// Matrice delle regole Firestore (ID03, ID05). Include le regressioni dei rischi chiusi in F0-2:
+// R2 (tombstone non resuscitabili) e R4 (elenco email della band riservato all'admin).
 import test, { before, beforeEach, after } from 'node:test';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs } from 'firebase/firestore';
@@ -57,7 +57,6 @@ test('songs: l\'admin ripristina un brano cancellato', async () => {
 test('songs: l\'editor non elimina', async () => { await assertFails(deleteDoc(doc(fs('editor'), 'songs', 's1'))); });
 test('songs: l\'admin elimina', async () => { await assertSucceeds(deleteDoc(doc(fs('admin'), 'songs', 's1'))); });
 test('songs: l\'editor NON resuscita un brano cancellato dall\'admin (R2/ID05)',
-  { todo: 'R2 — oggi permesso; si chiude in F0-2' },
   async () => { await assertFails(updateDoc(doc(fs('editor'), 'songs', 'morto'), { deleted: false })); });
 
 // --- Allegati e blocchi
@@ -91,7 +90,6 @@ test('setlists: l\'editor non marca come cancellata', async () => {
   await assertFails(updateDoc(doc(fs('editor'), 'setlists', 'sc1'), { deleted: true }));
 });
 test('setlists: l\'editor NON resuscita una scaletta cancellata (R2/ID05)',
-  { todo: 'R2 — oggi permesso; si chiude in F0-2' },
   async () => { await assertFails(updateDoc(doc(fs('editor'), 'setlists', 'sc-morta'), { deleted: false })); });
 
 // --- Elenchi di accesso
@@ -108,11 +106,47 @@ test('editors: il membro non si promuove editor', async () => {
   await assertFails(setDoc(doc(fs('member'), 'editors', MEMBER), { email: MEMBER }));
 });
 test('members: un anonimo NON elenca le email della band (R4)',
-  { todo: 'R4 — oggi permesso; prerequisito da approvare' },
   async () => { await assertFails(getDocs(collection(fs('anon'), 'members'))); });
 test('members: un estraneo NON legge il documento di un altro (R4)',
-  { todo: 'R4 — oggi permesso; prerequisito da approvare' },
   async () => { await assertFails(getDoc(doc(fs('stranger'), 'members', MEMBER))); });
+
+// --- R2/ID05: niente allegati sotto un brano cancellato (vecchie copie offline)
+test('allegati: l\'editor NON aggiunge allegati a un brano cancellato', async () => {
+  await assertFails(setDoc(doc(fs('editor'), 'songs', 'morto', 'attachments', 'a9'), { name: 'x.png' }));
+});
+test('blocchi: l\'editor NON scrive blocchi sotto un brano cancellato', async () => {
+  await assertFails(setDoc(doc(fs('editor'), 'songs', 'morto', 'attachments', 'a9', 'chunks', '0'), { d: 'A' }));
+});
+test('allegati: l\'admin può scrivere sotto un brano cancellato (ripristino)', async () => {
+  await assertSucceeds(setDoc(doc(fs('admin'), 'songs', 'morto', 'attachments', 'a9'), { name: 'x.png' }));
+});
+test('allegati: l\'editor carica allegati di un brano non ancora sul cloud', async () => {
+  await assertSucceeds(setDoc(doc(fs('editor'), 'songs', 'nuovo', 'attachments', 'a1'), { name: 'x.png' }));
+});
+test('songs: l\'editor non modifica i campi di una tombstone', async () => {
+  await assertFails(updateDoc(doc(fs('editor'), 'songs', 'morto'), { title: 'ALTRO' }));
+});
+
+// --- R4: ognuno legge solo il proprio documento di accesso, l'elenco è dell'admin
+test('editors: il membro legge il PROPRIO documento editors (anche se non esiste)', async () => {
+  await assertSucceeds(getDoc(doc(fs('member'), 'editors', MEMBER)));
+});
+test('editors: l\'editor legge il proprio documento', async () => {
+  await assertSucceeds(getDoc(doc(fs('editor'), 'editors', EDITOR)));
+});
+test('members: il membro NON elenca gli altri membri', async () => {
+  await assertFails(getDocs(collection(fs('member'), 'members')));
+});
+test('editors: l\'editor NON elenca gli editor', async () => {
+  await assertFails(getDocs(collection(fs('editor'), 'editors')));
+});
+test('editors: l\'anonimo NON legge un documento di accesso', async () => {
+  await assertFails(getDoc(doc(fs('anon'), 'editors', EDITOR)));
+});
+test('members: l\'admin elenca membri ed editor (pannello admin)', async () => {
+  await assertSucceeds(getDocs(collection(fs('admin'), 'members')));
+  await assertSucceeds(getDocs(collection(fs('admin'), 'editors')));
+});
 
 // --- Richieste di invito
 test('invite_requests: l\'anonimo invia una richiesta valida', async () => {

@@ -128,3 +128,23 @@ test('10. download fallito: al massimo 3 tentativi', async () => {
   for (let i = 0; i < 5; i++) await syncDev(B);
   assert.equal((await bySid(B, 's7')).attTries.att7, 3);
 });
+
+test('11. vecchia copia offline di un brano e un repertorio cancellati: nessuna resurrezione', async () => {
+  globalThis.__fsEnforceTombstones = true;
+  try {
+    const x = await newSong(A, 's11', { body: 'v1' }); await newSong(A, 's11b', { body: 'v1' });
+    await A.db.putSetlist({ id: A.db.uid(), shareId: 'rp11', name: 'VECCHIO', songIds: [x.id] });
+    await syncDev(A); await syncDev(B);
+    // l'admin cancella mentre B è offline, e B intanto modifica le sue copie
+    store().set('songs/s11', { ...cloud('s11'), deleted: true, updatedAt: { toMillis: () => 9e15 } });
+    store().set('setlists/rp11', { ...store().get('setlists/rp11'), deleted: true });
+    await edit(B, 's11', { body: 'modifica offline' }); await edit(B, 's11b', { body: 'v2 di B' });
+    const sl = (await B.db.allSetlists()).find(s => s.shareId === 'rp11'); sl.name = 'RINOMINATO'; await B.db.putSetlist(sl);
+    await B.sync.pushAll();                                 // push senza pull: il caso peggiore
+    assert.equal(cloud('s11').deleted, true);
+    assert.equal(store().get('setlists/rp11').deleted, true);
+    assert.equal(await bySid(B, 's11'), undefined, 'la copia locale si allinea alla cancellazione');
+    assert.ok(!(await B.db.allSetlists()).some(s => s.shareId === 'rp11'));
+    assert.equal(cloud('s11b').body, 'v2 di B', 'il resto del push non si interrompe');
+  } finally { globalThis.__fsEnforceTombstones = false; }
+});

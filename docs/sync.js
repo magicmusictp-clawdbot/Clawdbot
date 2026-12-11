@@ -405,6 +405,15 @@ async function pullAll(){
   return n;
 }
 
+/* Le regole (F0-2, ID05) vietano agli editor di riscrivere una tombstone: chi ha una vecchia
+   copia offline riceve permission-denied. Se il documento è davvero cancellato sul cloud
+   ritorna true (il chiamante allinea il locale e prosegue); qualsiasi altro errore va rilanciato. */
+async function deniedByTombstone(fs, ref, e){
+  if (!e || e.code !== 'permission-denied') return false;
+  try { const snap = await fs.getDoc(ref); return snap.exists() && !!(snap.data() || {}).deleted; }
+  catch(_){ return false; }
+}
+
 /* ---- PUSH: carica la libreria locale sul cloud (solo editor) ---- */
 export async function pushAll(onProgress){
   const { fs, dbInst } = await loadSdk();
@@ -427,11 +436,17 @@ export async function pushAll(onProgress){
     }
 
     const ref = fs.doc(dbInst, 'songs', s.shareId);
-    await fs.setDoc(ref, {
-      title: s.title || '', artist: s.artist || '', key: s.key || '',
-      bpm: (s.bpm ?? null), capo: s.capo || 0, transpose: s.transpose || 0, tags: s.tags || [],
-      body: s.body || '', deleted: false, updatedAt: fs.serverTimestamp()
-    }, { merge: true });
+    try {
+      await fs.setDoc(ref, {
+        title: s.title || '', artist: s.artist || '', key: s.key || '',
+        bpm: (s.bpm ?? null), capo: s.capo || 0, transpose: s.transpose || 0, tags: s.tags || [],
+        body: s.body || '', deleted: false, updatedAt: fs.serverTimestamp()
+      }, { merge: true });
+    } catch(e){
+      // Cancellato dall'admin mentre questa copia era offline: si allinea, non si resuscita.
+      if (await deniedByTombstone(fs, ref, e)){ await db.deleteSong(s.id); if (onProgress) onProgress(++i, songs.length); continue; }
+      throw e;
+    }
     pushed++;
 
     // Allegati (PDF/immagini) su Firestore, a blocchi. Carica solo i nuovi.
@@ -474,21 +489,32 @@ export async function pushAll(onProgress){
   }
   const sls = await db.allSetlists();
   const delSet = new Set(await db.getPref('deletedSetlists', []));   // shareId eliminati: non resuscitarli
+  let delChanged = false;
   for (const sl of sls){
     if (!sl.shareId){ sl.shareId = db.sid(); await db.putSetlist(sl); }
     if (delSet.has(sl.shareId)) continue;                            // repertorio eliminato: non ricaricarlo
     const sig = setlistSigLocal(sl, idToShare);
     if (sl.syncSig === sig) continue;                                // INVARIATO: nessuna scrittura
     const r = fs.doc(dbInst, 'setlists', sl.shareId);
-    await fs.setDoc(r, {
-      name: sl.name || '',
-      kind: sl.kind || '',
-      songIds: (sl.songIds || []).map(id => idToShare.get(id) || id),  // id locale -> shareId
-      deleted: false, updatedAt: fs.serverTimestamp()
-    }, { merge: true });
+    try {
+      await fs.setDoc(r, {
+        name: sl.name || '',
+        kind: sl.kind || '',
+        songIds: (sl.songIds || []).map(id => idToShare.get(id) || id),  // id locale -> shareId
+        deleted: false, updatedAt: fs.serverTimestamp()
+      }, { merge: true });
+    } catch(e){
+      if (await deniedByTombstone(fs, r, e)){
+        delSet.add(sl.shareId); delChanged = true;
+        await db.deleteSetlist(sl.id);
+        continue;
+      }
+      throw e;
+    }
     sl.syncSig = sig; await db.putSetlist(sl);
     pushed++;
   }
+  if (delChanged) await db.setPref('deletedSetlists', [...delSet]);
   return pushed;
 }
 

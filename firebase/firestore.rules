@@ -55,15 +55,38 @@ service cloud.firestore {
       return request.resource.data.get('deleted', false) == false;
     }
 
+    // Il documento ATTUALE non è cancellato (tombstone). Solo l'admin può modificare
+    // o ripristinare una tombstone: un editor, anche con una vecchia copia offline,
+    // non può riportarla a deleted:false (audit R2 / ID05).
+    function notTombstone() {
+      return resource.data.get('deleted', false) == false;
+    }
+
+    // Il brano "genitore" di un allegato non è cancellato: niente allegati nuovi
+    // o modificati sotto un brano eliminato dall'admin (costa 1 lettura per scrittura).
+    function parentSongAlive(shareId) {
+      let parent = /databases/$(database)/documents/songs/$(shareId);
+      return !exists(parent) || get(parent).data.get('deleted', false) == false;
+    }
+
+    // Legge solo il PROPRIO documento di accesso (serve a riconoscere il ruolo):
+    // l'elenco completo delle email della band è riservato all'admin (audit R4).
+    function isOwnAccessDoc(email) {
+      return hasEmail() && emailKey() == email;
+    }
+
     // Elenco editor autorizzati (chiave = email): lo gestisce solo l'admin.
+    // Ognuno legge solo il proprio documento; l'elenco lo vede solo l'admin.
     match /editors/{email} {
-      allow read:  if isSignedIn();
+      allow get:   if isOwnAccessDoc(email) || isAdmin();
+      allow list:  if isAdmin();
       allow write: if isAdmin();
     }
 
     // Elenco membri (chiave = email, sola lettura dei contenuti): lo gestisce solo l'admin.
     match /members/{email} {
-      allow read:  if isSignedIn();
+      allow get:   if isOwnAccessDoc(email) || isAdmin();
+      allow list:  if isAdmin();
       allow write: if isAdmin();
     }
 
@@ -82,21 +105,20 @@ service cloud.firestore {
     match /songs/{shareId} {
       allow read:   if isMember();
       allow create: if isEditor() && notDeleting();
-      allow update: if isEditor() && (isAdmin() || notDeleting());
+      allow update: if isAdmin() || (isEditor() && notTombstone() && notDeleting());
       allow delete: if isAdmin();
 
       // Allegati (PDF/immagini): metadati + blocchi del file, dentro Firestore.
       match /attachments/{attId} {
-        allow read:   if isMember();
-        allow create: if isEditor();
-        allow update: if isEditor();
-        allow delete: if isAdmin();
+        allow read:           if isMember();
+        allow create, update: if isAdmin() || (isEditor() && parentSongAlive(shareId));
+        allow delete:         if isAdmin();
 
         // Blocchi del file (base64 spezzato): li leggono i membri, li scrivono gli editor.
         match /chunks/{n} {
-          allow read:          if isMember();
-          allow create, update: if isEditor();
-          allow delete:        if isAdmin();
+          allow read:           if isMember();
+          allow create, update: if isAdmin() || (isEditor() && parentSongAlive(shareId));
+          allow delete:         if isAdmin();
         }
       }
     }
@@ -105,7 +127,7 @@ service cloud.firestore {
     match /setlists/{id} {
       allow read:   if isMember();
       allow create: if isEditor() && notDeleting();
-      allow update: if isEditor() && (isAdmin() || notDeleting());
+      allow update: if isAdmin() || (isEditor() && notTombstone() && notDeleting());
       allow delete: if isAdmin();
     }
 

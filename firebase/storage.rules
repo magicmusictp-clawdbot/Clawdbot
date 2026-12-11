@@ -2,10 +2,14 @@ rules_version = '2';
 
 // =============================================================================
 // OFFsong — Regole di sicurezza Firebase Storage (file degli spartiti / PDF)
-//  - Tutti (anche anonimi) LEGGONO/scaricano  -> viewer
-//  - Solo EDITOR caricano
-//  - Solo ADMIN cancella
-// Admin riconosciuto per email (master password). Per cambiarlo, aggiorna l'email in isAdmin().
+// ATTENZIONE: nel progetto reale Storage NON è attivo (richiede il piano a
+// pagamento Blaze; audit §2). Queste regole valgono solo se un giorno venisse
+// attivato, previa approvazione. Gli allegati oggi stanno in Firestore.
+//  - LEGGONO solo i membri invitati (membri, editor, admin) — non "chiunque sia
+//    autenticato", anonimi compresi (audit R5 / ID04)
+//  - CARICANO/aggiornano solo gli EDITOR
+//  - CANCELLA solo l'ADMIN ("write" includerebbe anche delete: qui è separato)
+// Admin riconosciuto per email. Per cambiarlo, aggiorna l'email in isAdmin().
 // I file vivono sotto: songs/{shareId}/{fileName}
 // =============================================================================
 
@@ -21,11 +25,16 @@ service firebase.storage {
         (hasEmail() &&
          firestore.exists(/databases/(default)/documents/editors/$(request.auth.token.email.lower())));
     }
+    function isMember() {
+      return isEditor() ||
+        (hasEmail() &&
+         firestore.exists(/databases/(default)/documents/members/$(request.auth.token.email.lower())));
+    }
 
     match /songs/{shareId}/{fileName} {
-      allow read:   if isSignedIn();
-      allow write:  if isEditor();          // create + update
-      allow delete: if isAdmin();
+      allow read:           if isMember();
+      allow create, update: if isEditor();
+      allow delete:         if isAdmin();
     }
 
     match /{allPaths=**} {
