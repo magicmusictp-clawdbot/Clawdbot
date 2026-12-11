@@ -36,16 +36,21 @@ potrebbe isolare i dispositivi, quindi la via sicura è:
 1. Installa **Termux** (da F-Droid, è la versione aggiornata).
 2. Nel terminale:
    ```
-   pkg update && pkg install nodejs git
-   git clone https://github.com/magicmusictp-clawdbot/Clawdbot
+   pkg update -y && pkg install -y nodejs git
+   git clone --depth 1 -b claude/onsong-lightweight-alternative-gj4xme https://github.com/magicmusictp-clawdbot/Clawdbot
    cd Clawdbot/brain
+   termux-wake-lock
    node server.js
    ```
+   > Nota: il codice aggiornato è sul ramo
+   > `claude/onsong-lightweight-alternative-gj4xme` (NON su `main`), per questo il
+   > comando `git clone` usa `-b <ramo>`.
 3. Il programma stampa l'indirizzo da aprire, es. `http://192.168.1.50:8080`.
 4. Tieni Termux aperto durante la serata. (Per non far spegnere lo schermo/CPU:
    `termux-wake-lock`.)
 
 Aggiornare in futuro: `cd Clawdbot && git pull`.
+Ogni serata successiva basta: `cd Clawdbot/brain && termux-wake-lock && node server.js`.
 
 ### Su PC/portatile (Windows, Mac, Linux)
 
