@@ -217,6 +217,21 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .perform .line{ margin-bottom:var(--line-gap); }
 .posbadge{ font-variant-numeric:tabular-nums; color:var(--muted); font-size:14px; font-weight:700; }
 
+/* ---- Scaletta: scroll continuo ---- */
+.scaletta-song{ padding-bottom:6px; }
+.scaletta-head{
+  position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:10px;
+  background:var(--bg); padding:10px 2px; margin-bottom:10px;
+  border-bottom:2px solid var(--accent);
+}
+.scaletta-head .st{ font-weight:800; font-size:19px; flex:1; line-height:1.2; }
+.scaletta-head .posbadge{ background:var(--accent); color:var(--accent-text);
+  padding:2px 9px; border-radius:999px; font-size:13px; }
+.scaletta-head .bpmlbl{ font-size:13px; color:var(--muted); font-weight:800; }
+.scaletta-sep{ height:0; border-top:1px dashed var(--border); margin:26px 0 8px; }
+.scaletta-end{ text-align:center; color:var(--muted); font-weight:700;
+  padding:24px 0 8px; letter-spacing:.04em; }
+
 /* ---- Varie ---- */
 .row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .admrow{ display:flex; justify-content:space-between; align-items:center; gap:10px;

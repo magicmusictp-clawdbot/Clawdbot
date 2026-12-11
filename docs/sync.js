@@ -173,10 +173,10 @@ function songSigCloud(x){
 }
 function setlistSigLocal(sl, idToShare){
   const ids = (sl.songIds || []).map(id => idToShare.get(id) || id);
-  return hashStr(JSON.stringify([sl.name||'', ids]));
+  return hashStr(JSON.stringify([sl.name||'', sl.kind||'', ids]));
 }
 function setlistSigCloud(x){
-  return hashStr(JSON.stringify([x.name||'', (x.songIds || [])]));
+  return hashStr(JSON.stringify([x.name||'', x.kind||'', (x.songIds || [])]));
 }
 function tsMillis(ts){ return (ts && typeof ts.toMillis === 'function') ? ts.toMillis() : 0; }
 
@@ -266,13 +266,19 @@ async function pullAll(){
     }
     if (delSet.has(sid)) continue;             // già eliminato localmente: ignora
     const incoming = mapRefs(x.songIds);
+    const kind = x.kind || '';
     let ex = locals.find(s => s.shareId === sid) || locals.find(s => !s.shareId && low(s.name) === low(x.name));
     if (ex){
       if (!ex.shareId) ex.shareId = sid;       // aggancia l'id stabile ai vecchi repertori
-      ex.songIds = [...new Set([...(ex.songIds || []), ...incoming])];
+      if (kind) ex.kind = kind;
+      // La scaletta è in ordine di esecuzione: tieni l'ordine del cloud.
+      // Il repertorio è alfabetico: unione (l'ordine non conta).
+      ex.songIds = (kind === 'scaletta')
+        ? incoming
+        : [...new Set([...(ex.songIds || []), ...incoming])];
       await db.putSetlist(ex);
     } else {
-      await db.putSetlist({ shareId: sid, name: x.name || 'Scaletta', songIds: incoming });
+      await db.putSetlist({ shareId: sid, name: x.name || 'Repertorio', songIds: incoming, kind: kind || undefined });
     }
   }
   if (delChanged) await db.setPref('deletedSetlists', [...delSet]);
@@ -351,6 +357,7 @@ export async function pushAll(onProgress){
     const r = fs.doc(dbInst, 'setlists', sl.shareId);
     await fs.setDoc(r, {
       name: sl.name || '',
+      kind: sl.kind || '',
       songIds: (sl.songIds || []).map(id => idToShare.get(id) || id),  // id locale -> shareId
       deleted: false, updatedAt: fs.serverTimestamp()
     }, { merge: true });

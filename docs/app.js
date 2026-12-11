@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v26';
+const APP_VERSION = 'v27';
 
 const state = {
   view: 'library',
@@ -208,6 +208,7 @@ function render(){
   if (state.view === 'song') return renderSong();
   if (state.view === 'editor') return renderEditor();
   if (state.view === 'setlists') return renderSetlists();
+  if (state.view === 'scalettas') return renderScalettas();
   if (state.view === 'setlist') return renderSetlist();
   if (state.view === 'settings') return renderSettings();
 }
@@ -268,6 +269,7 @@ function renderLibrary(){
        ${(state.query||state.tagFilter) ? 'Nessun risultato.' : 'Libreria vuota. Tocca <b>+ Nuovo</b> per aggiungere un brano,<br>oppure importa un backup dalle Impostazioni.'}</div>`;
   $app.innerHTML = topbar(`<span class="brand"><img class="brand-logo" src="logos/logo-emblem-sm.png" alt=""><span class="brand-name">OFFsong</span></span>`,
     `<button class="btn ghost sq" data-go="setlists" title="Repertori">📋</button>
+     <button class="btn ghost sq" data-go="scalettas" title="Scalette">🎼</button>
      <button class="btn ghost sq" data-go="settings" title="Impostazioni">⚙️</button>
      <button class="btn primary small" data-new="1">+ Nuovo</button>`) +
     `<div class="content">
@@ -661,7 +663,8 @@ async function saveEditor(){
 
 /* ---- Repertori ---- */
 function renderSetlists(){
-  const items = state.setlists.length ? state.setlists.map(sl => `
+  const list = state.setlists.filter(sl => sl.kind !== 'scaletta');
+  const items = list.length ? list.map(sl => `
     <div class="card" data-sl="${esc(sl.id)}">
       <div class="grow"><div class="title">${esc(sl.name)}</div>
       <div class="sub">${(sl.songIds||[]).length} brani</div></div>
@@ -670,16 +673,41 @@ function renderSetlists(){
   $app.innerHTML = topbar(
     `<button class="btn ghost sq" data-go="library">‹</button> Repertori`,
     `<button class="btn ghost small" data-impsl="1">📋 Da elenco</button>
-     <button class="btn primary small" data-newsl="1">+ Nuova</button>`) +
-    `<div class="content"><div class="list">${items}</div></div>`;
+     <button class="btn primary small" data-newsl="1">+ Nuovo</button>`) +
+    `<div class="content">
+       <p class="hint" style="margin:0 2px 10px">Raccolta di brani in ordine alfabetico. Per l'ordine di esecuzione usa le 🎼 <b>Scalette</b>.</p>
+       <div class="list">${items}</div></div>`;
   bindNav();
   $app.querySelector('[data-newsl]').onclick = async () => {
-    const name = prompt('Nome del repertorio:', 'Serata ' + new Date().toLocaleDateString('it-IT'));
+    const name = prompt('Nome del repertorio:', 'Repertorio ' + new Date().toLocaleDateString('it-IT'));
     if (!name) return;
     const sl = await db.putSetlist({ name, songIds: [] });
     await refreshData(); state.setlistId = sl.id; state.view = 'setlist'; render();
   };
   $app.querySelector('[data-impsl]').onclick = () => importSetlistSheet();
+  $app.querySelectorAll('[data-sl]').forEach(c => c.onclick = () => { state.setlistId = c.dataset.sl; state.view='setlist'; render(); });
+}
+function renderScalettas(){
+  const list = state.setlists.filter(sl => sl.kind === 'scaletta');
+  const items = list.length ? list.map(sl => `
+    <div class="card" data-sl="${esc(sl.id)}">
+      <div class="grow"><div class="title">${esc(sl.name)}</div>
+      <div class="sub">${(sl.songIds||[]).length} brani · ordine di esecuzione</div></div>
+      <span class="pill">▶</span></div>`).join('')
+    : `<div class="empty"><div class="big">🎼</div>Nessuna scaletta. Creane una per la serata: scegli i brani, mettili nell'ordine di esecuzione e scorri senza uscire da un brano all'altro.</div>`;
+  $app.innerHTML = topbar(
+    `<button class="btn ghost sq" data-go="library">‹</button> Scalette`,
+    `<button class="btn primary small" data-newsl="1">+ Nuova</button>`) +
+    `<div class="content">
+       <p class="hint" style="margin:0 2px 10px">La scaletta è in <b>ordine di esecuzione</b> (riordina con ▲▼). In esecuzione scorri un brano dietro l'altro senza uscire ed entrare.</p>
+       <div class="list">${items}</div></div>`;
+  bindNav();
+  $app.querySelector('[data-newsl]').onclick = async () => {
+    const name = prompt('Nome della scaletta:', 'Scaletta ' + new Date().toLocaleDateString('it-IT'));
+    if (!name) return;
+    const sl = await db.putSetlist({ name, songIds: [], kind: 'scaletta' });
+    await refreshData(); state.setlistId = sl.id; state.view = 'setlist'; render();
+  };
   $app.querySelectorAll('[data-sl]').forEach(c => c.onclick = () => { state.setlistId = c.dataset.sl; state.view='setlist'; render(); });
 }
 
@@ -768,31 +796,49 @@ function importSetlistSheet(){
 function renderSetlist(){
   const sl = state.setlists.find(x => x.id === state.setlistId);
   if (!sl){ state.view='setlists'; return render(); }
-  const songs = (sl.songIds||[]).map(id => state.songs.find(s => s.id === id)).filter(Boolean);
-  const rows = songs.length ? songs.map((s,i) => `
+  const isScaletta = sl.kind === 'scaletta';
+  const backTo = isScaletta ? 'scalettas' : 'setlists';
+  const kindWord = isScaletta ? 'scaletta' : 'repertorio';
+  // Repertorio: ordine alfabetico, nessun riordino (come la lista brani normale, con i tag).
+  // Scaletta: ordine di esecuzione (songIds) con riordino ▲▼.
+  let songs = (sl.songIds||[]).map(id => state.songs.find(s => s.id === id)).filter(Boolean);
+  if (!isScaletta) songs = songs.slice().sort((a,b) =>
+    (a.title||'').localeCompare(b.title||'', 'it', { sensitivity: 'base' }));
+  const rows = songs.length ? songs.map((s,i) => {
+    const tags = (s.tags && s.tags.length) ? ' · ' + s.tags.map(esc).join(', ') : '';
+    const sub = esc(s.artist||'—') + tags;
+    const idx = isScaletta ? (sl.songIds.indexOf(s.id)) : i;
+    return `
     <div class="card">
-      <span class="posbadge">${i+1}</span>
+      ${isScaletta ? `<span class="posbadge">${i+1}</span>` : ''}
       <div class="grow" data-open="${esc(s.id)}" style="cursor:pointer"><div class="title">${esc(s.title||'Senza titolo')}</div>
-      <div class="sub">${esc(s.artist||'—')}</div></div>
-      <button class="btn ghost sq small" data-up="${i}">▲</button>
-      <button class="btn ghost sq small" data-down="${i}">▼</button>
-      <button class="btn ghost sq small danger" data-rm="${s.id}">✕</button>
-    </div>`).join('')
-    : `<div class="empty">Repertorio vuoto. Aggiungi dei brani.</div>`;
+      <div class="sub">${sub}</div></div>
+      ${isScaletta ? `<button class="btn ghost sq small" data-up="${idx}">▲</button>
+      <button class="btn ghost sq small" data-down="${idx}">▼</button>` : ''}
+      <button class="btn ghost sq small danger" data-rm="${esc(s.id)}">✕</button>
+    </div>`;
+  }).join('')
+    : `<div class="empty">${isScaletta?'Scaletta vuota. Aggiungi i brani e mettili in ordine.':'Repertorio vuoto. Aggiungi dei brani.'}</div>`;
+  const runBtn = isScaletta
+    ? `<button class="btn primary small" data-scal="1" ${songs.length?'':'disabled'}>▶ Esegui scaletta</button>`
+    : `<button class="btn primary small" data-run="1" ${songs.length?'':'disabled'}>▶ Esegui</button>`;
   $app.innerHTML = topbar(
-    `<button class="btn ghost sq" data-go="setlists">‹</button> ${esc(sl.name)}`,
-    `<button class="btn small" data-add="1">+ Brani</button>
-     <button class="btn primary small" data-run="1" ${songs.length?'':'disabled'}>▶ Esegui</button>`) +
-    `<div class="content"><div class="list">${rows}</div>
+    `<button class="btn ghost sq" data-go="${backTo}">‹</button> ${esc(sl.name)}`,
+    `<button class="btn small" data-add="1">+ Brani</button>${runBtn}`) +
+    `<div class="content">
+       ${isScaletta?'<p class="hint" style="margin:0 2px 8px">Ordine di esecuzione · riordina con ▲▼. «Esegui scaletta» scorre un brano dietro l\'altro, senza uscire ed entrare.</p>':''}
+       <div class="list">${rows}</div>
        <div class="sep"></div>
-       <div class="row"><button class="btn ghost danger small" data-delsl="1">Elimina repertorio</button>
+       <div class="row"><button class="btn ghost danger small" data-delsl="1">Elimina ${kindWord}</button>
        <button class="btn ghost small" data-rensl="1">Rinomina</button>
        <button class="btn ghost small" data-sharesl="1" ${songs.length?'':'disabled'}>⤴ Condividi</button></div>
      </div>`;
   bindNav();
-  $app.querySelector('[data-run]').onclick = () => startPerform(songs, 0);
+  if (isScaletta) $app.querySelector('[data-scal]').onclick = () =>
+    startScaletta(songs, sl.name);
+  else $app.querySelector('[data-run]').onclick = () => startPerform(songs, 0);
   if (songs.length) $app.querySelector('[data-sharesl]').onclick = () =>
-    shareSongsFile(songs, [{ name: sl.name, songIds: sl.songIds }], 'repertorio-' + sl.name);
+    shareSongsFile(songs, [{ name: sl.name, songIds: sl.songIds, kind: sl.kind }], kindWord + '-' + sl.name);
   $app.querySelector('[data-add]').onclick = () => showAddPicker(sl);
   $app.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openSong(el.dataset.open, sl.id));
   $app.querySelectorAll('[data-up]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.up, -1));
@@ -805,12 +851,12 @@ function renderSetlist(){
     const st = sync.syncState();
     const shared = st.isAdmin && st.online;
     const msg = shared
-      ? 'Eliminare il repertorio «' + sl.name + '» per TUTTI (anche sugli altri dispositivi)?'
-      : 'Eliminare il repertorio «' + sl.name + '» (solo su questo dispositivo)?';
+      ? 'Eliminare «' + sl.name + '» per TUTTI (anche sugli altri dispositivi)?'
+      : 'Eliminare «' + sl.name + '» (solo su questo dispositivo)?';
     if (!confirm(msg)) return;
     await db.deleteSetlist(sl.id);
     if (shared){ try { await sync.deleteSetlistShared(sl.shareId, sl.name); } catch(e){ alert('Eliminato in locale, ma non sul cloud: ' + (e.message||e.code)); } }
-    await refreshData(); state.view='setlists'; render();
+    await refreshData(); state.view=backTo; render();
   };
   $app.querySelector('[data-rensl]').onclick = async () => {
     const n = prompt('Nuovo nome:', sl.name); if (!n) return;
@@ -856,6 +902,56 @@ function startPerform(list, index){
   state.perform = { list, index, autoscroll: false, speed: 40 };
   buildPerform();
   document.addEventListener('keydown', performKey, true);
+}
+/* ---- Scaletta: scroll continuo di tutti i brani in un'unica pagina ---- */
+function scalettaBlockFor(song, pos, total){
+  const views = songViews(song);
+  const view = views.find(v => v.key === defaultViewKey(song)) || views[0];
+  let inner = '<div class="empty">—</div>', targetKey = '';
+  if (view && view.kind === 'chordpro'){
+    const r = renderSheet(song); inner = `<div class="sheet">${r.html}</div>`; targetKey = r.targetKey;
+  } else if (view){
+    inner = mediaHtml(view.media);
+  }
+  return `<section class="scaletta-song">
+    <div class="scaletta-head">
+      <span class="posbadge">${pos}/${total}</span>
+      <span class="st">${esc(song.title||'Senza titolo')}</span>
+      ${targetKey?`<span class="keytag">${esc(targetKey)}</span>`:''}
+      ${song.bpm?`<span class="bpmlbl">♩=${song.bpm}</span>`:''}
+    </div>
+    ${inner}
+  </section>`;
+}
+function startScaletta(list, name){
+  if (!list || !list.length) return;
+  state.perform = { list, index: 0, autoscroll: false, speed: 40, scaletta: true };
+  const blocks = list.map((s,i) => scalettaBlockFor(s, i+1, list.length))
+    .join('<div class="scaletta-sep"></div>');
+  if (performEl) performEl.remove();
+  performEl = document.createElement('div');
+  performEl.className = 'perform';
+  performEl.innerHTML = `
+    <div class="pbar">
+      <button class="btn ghost sq" id="p-exit">✕</button>
+      <div class="pt">${esc(name||'Scaletta')}</div>
+      <span class="posbadge">${list.length} brani</span>
+      <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
+    </div>
+    <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
+      ${blocks}
+      <div class="scaletta-end">— fine scaletta —</div>
+    </div>
+    <div class="pbar" style="border-top:1px solid var(--border);border-bottom:0">
+      <div class="spacer" style="flex:1;text-align:center" id="p-speed"></div>
+    </div>`;
+  document.body.appendChild(performEl);
+  hydratePdfs(performEl);
+  performEl.querySelector('#p-exit').onclick = closePerform;
+  performEl.querySelector('#p-auto').onclick = toggleAutoscroll;
+  enablePinchZoom(performEl.querySelector('#p-scroll'));
+  document.addEventListener('keydown', performKey, true);
+  updateSpeedLabel();
 }
 function performViewFor(song){
   // Il brano aperto usa la vista scelta a schermo; gli altri del repertorio
@@ -920,12 +1016,12 @@ function gotoSong(dir){
 }
 function advance(){
   const sc = perfScroll();
-  if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 6){ gotoSong(+1); }
+  if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 6){ if (!state.perform.scaletta) gotoSong(+1); }
   else sc.scrollBy({ top: sc.clientHeight * 0.85, behavior: 'smooth' });
 }
 function retreat(){
   const sc = perfScroll();
-  if (sc.scrollTop <= 6){ gotoSong(-1); }
+  if (sc.scrollTop <= 6){ if (!state.perform.scaletta) gotoSong(-1); }
   else sc.scrollBy({ top: -sc.clientHeight * 0.85, behavior: 'smooth' });
 }
 function toggleAutoscroll(){
