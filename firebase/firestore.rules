@@ -109,6 +109,15 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Live ("Notifica alla band"): segnale effimero che un membro apre un brano.
+    // Lo leggono e lo scrivono tutti i membri invitati (anche i viewer: durante
+    // la serata chiunque può "lanciare" il brano successivo). Nessun contenuto
+    // sensibile: solo il riferimento (shareId) e il titolo del brano.
+    match /live/{id} {
+      allow read:  if isMember();
+      allow write: if isMember();
+    }
+
     // Tutto il resto: chiuso.
     match /{document=**} {
       allow read, write: if false;

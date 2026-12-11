@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v27';
+const APP_VERSION = 'v28';
 
 const state = {
   view: 'library',
@@ -37,6 +37,38 @@ function toast(msg){
   t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2200);
+}
+
+/* Avviso persistente "Notifica alla band": un membro ha lanciato un brano.
+   Resta finché non lo chiudi con ✕ o apri il brano (nella TUA vista di ruolo). */
+let _liveOverlay = null;
+function showLiveSignal(sig){
+  if (!sig || !sig.shareId) return;
+  if (_liveOverlay){ _liveOverlay.remove(); _liveOverlay = null; }
+  const who = esc(sig.byName || sig.byEmail || 'La band');
+  const title = esc(sig.title || 'Brano');
+  const ov = document.createElement('div');
+  ov.className = 'livepop';
+  ov.innerHTML = `
+    <div class="livecard" role="dialog" aria-live="assertive">
+      <button class="liveclose" id="live-x" aria-label="Annulla">✕</button>
+      <div class="livefrom">🔔 ${who} vuole fare:</div>
+      <div class="livetitle">${title}</div>
+      <button class="btn primary livego" id="live-go">Apri «${title}»</button>
+    </div>`;
+  document.body.appendChild(ov);
+  _liveOverlay = ov;
+  const close = () => { if (_liveOverlay === ov) _liveOverlay = null; ov.remove(); };
+  ov.querySelector('#live-x').onclick = close;
+  ov.querySelector('#live-go').onclick = async () => {
+    let local = state.songs.find(s => s.shareId === sig.shareId);
+    if (!local){ try { await refreshData(); } catch(e){} local = state.songs.find(s => s.shareId === sig.shareId); }
+    if (!local){ toast('Brano non ancora in libreria: sincronizza'); return; }
+    close();
+    // Apri nella vista di ruolo: cantante → testo&accordi (alto); musicista → primo spartito.
+    const musician = state.prefs.role === 'musicista';
+    openSong(local.id, null, { landMedia: musician });
+  };
 }
 function applyPrefs(){
   document.documentElement.dataset.theme = state.prefs.theme;
@@ -313,12 +345,14 @@ function renderLibraryList(list){
 }
 
 /* ---- Visualizza brano ---- */
-async function openSong(id, fromSetlistId){
+async function openSong(id, fromSetlistId, opts){
+  opts = opts || {};
   state.songId = id; state.view = 'song';
   state.songFrom = fromSetlistId || null;   // se aperto da un repertorio, il "indietro" ci torna
   state.currentSong = await db.getSong(id);
   state.songViewKey = defaultViewKey(state.currentSong);
   state._scrollSongTop = true;   // all'apertura parti sempre dalla prima riga
+  state._scrollToMedia = !!opts.landMedia;   // musicista da notifica: atterra sul primo allegato
   render();
 }
 /* Registro temporaneo dei PDF da disegnare (il dataUrl è troppo grande per un attributo). */
@@ -429,11 +463,14 @@ function renderSong(){
     body += `<div class="mediablock"><div class="seclabel alt">${esc(lab)}</div>${mediaHtml(m)}</div>`;
   }
   const backSvg = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 3.5 L2.5 12 L11 20.5 V15.2 H21 V8.8 H11 Z"/></svg>`;
+  const S = sync.syncState();
+  const canLive = S.online && S.signedIn && (S.role === 'editor' || S.role === 'viewer');
   $app.innerHTML = topbar(
     state.songFrom
       ? `<button class="btn ghost backbtn" data-backset="1" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`
       : `<button class="btn ghost backbtn" data-go="library" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`,
-    `<button class="btn ghost editbtn" data-edit="1" title="Modifica">✏️ <span>edit</span></button>
+    `${canLive ? `<button class="btn small bandbtn" data-band="1" title="Notifica questo brano alla band">🔔 band</button>` : ''}
+     <button class="btn ghost editbtn" data-edit="1" title="Modifica">✏️ <span>edit</span></button>
      <button class="btn primary small" data-perform="1">▶ FULLpage</button>`) +
    `<div class="content">
      <div class="songhead">
@@ -451,10 +488,22 @@ function renderSong(){
   // scroll); nei ri-disegni (cambio Tono/accordi) lascia lo scroll dov'è.
   if (state._scrollSongTop){
     state._scrollSongTop = false;
-    window.scrollTo(0, 0);
-    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+    const wantMedia = state._scrollToMedia; state._scrollToMedia = false;
+    const firstMedia = wantMedia ? $app.querySelector('.mediablock') : null;
+    if (firstMedia){ firstMedia.scrollIntoView({ block: 'start' }); }
+    else {
+      window.scrollTo(0, 0);
+      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+    }
   }
   bindNav();
+  const bandBtn = $app.querySelector('[data-band]');
+  if (bandBtn) bandBtn.onclick = async () => {
+    bandBtn.disabled = true;
+    try { await sync.sendLive(song); toast('🔔 Lanciato alla band: ' + (song.title || '')); }
+    catch(e){ toast('Non inviato: ' + (e.message || e.code || e)); }
+    finally { bandBtn.disabled = false; }
+  };
   const bk = $app.querySelector('[data-backset]');
   if (bk) bk.onclick = () => { state.setlistId = state.songFrom; state.songFrom = null; state.view = 'setlist'; render(); };
   $app.querySelector('[data-edit]').onclick = () => openEditor(song.id);
@@ -1726,6 +1775,8 @@ async function init(){
     if (abox) renderAdminBox(abox, st);
     if (st && st.dataChanged) refreshData().then(render);
   });
+  // "Notifica alla band": un altro membro ha lanciato un brano → avviso persistente.
+  sync.onLiveSignal(sig => showLiveSignal(sig));
   sync.initSyncIfEnabled().catch(() => { /* il cloud è opzionale: l'app resta offline */ });
 
   if ('serviceWorker' in navigator){

@@ -81,17 +81,17 @@ export async function enableSync(){
   auth.onAuthStateChanged(authInst, async (u) => {
     if (!u || u.isAnonymous){
       S.signedIn = false; S.ready = false; S.role = 'none'; S.isAdmin = false; S.email = null; S.uid = null;
-      emit(); return;
+      stopLive(); emit(); return;
     }
     S.signedIn = true; S.ready = true; S.email = u.email || null; S.uid = u.uid;
     S.isAdmin = isAdminUser(u);
     emit();
     S.role = S.isAdmin ? 'editor' : await resolveRole(u.email);
     emit();
-    if (S.role === 'viewer' || S.role === 'editor') syncNow();
+    if (S.role === 'viewer' || S.role === 'editor'){ syncNow(); startLive(); }
   });
   // Firebase ricorda la sessione: un utente già approvato rientra da solo.
-  window.addEventListener('online',  () => { S.online = true;  emit(); if (S.signedIn) syncNow(); });
+  window.addEventListener('online',  () => { S.online = true;  emit(); if (S.signedIn){ syncNow(); startLive(); } });
   window.addEventListener('offline', () => { S.online = false; emit(); });
 }
 
@@ -119,6 +119,69 @@ export const signOutEditor = signOut;
 export async function sendPasswordReset(email){
   const { auth, authInst } = await loadSdk();
   await auth.sendPasswordResetEmail(authInst, email);
+}
+
+/* =========================================================================
+   LIVE — "Notifica alla band" (segnale realtime tra i dispositivi)
+   Durante la serata tutti hanno l'app aperta: un membro apre un brano e lo
+   "lancia" alla band; gli altri ricevono un avviso persistente e, toccandolo,
+   aprono quel brano NELLA LORO vista predefinita (cantante→accordi, musicista→
+   spartito). Trasporto: un singolo documento /live/now su cui tutti ascoltano
+   in tempo reale (onSnapshot). Costo minimo: 1 scrittura per lancio.
+   ========================================================================= */
+let liveCb = null, liveUnsub = null, liveBaseline = null, liveSelfId = null;
+
+/* La UI registra qui il gestore del segnale in arrivo. */
+export function onLiveSignal(cb){ liveCb = cb; return () => { if (liveCb === cb) liveCb = null; }; }
+
+/* Attiva l'ascolto realtime del segnale (idempotente). */
+async function startLive(){
+  if (liveUnsub) return;
+  try {
+    const { fs, dbInst } = await loadSdk();
+    const ref = fs.doc(dbInst, 'live', 'now');
+    liveBaseline = null;   // il primo snapshot fissa la linea di base: NON mostra il segnale preesistente
+    liveUnsub = fs.onSnapshot(ref, (snap) => {
+      if (!snap.exists()) return;
+      const x = snap.data() || {};
+      const id = x.id || '';
+      if (liveBaseline === null){ liveBaseline = id; return; }   // segnale già presente all'avvio: ignora
+      if (!id || id === liveBaseline) return;
+      liveBaseline = id;
+      if (id === liveSelfId) return;                             // l'ho lanciato io: niente avviso a me stesso
+      const from = emailKey(x.byEmail || '');
+      if (from && from === emailKey(S.email)) return;            // doppia sicurezza sul mittente
+      if (liveCb){
+        try {
+          liveCb({ shareId: x.songShareId || '', title: x.title || '',
+                   byEmail: x.byEmail || '', byName: x.byName || '' });
+        } catch(e){}
+      }
+    }, (_err) => { /* permessi/offline: ignora, si riattiva al prossimo login/online */ });
+  } catch(e){ /* SDK non caricabile adesso: riprova al prossimo online */ }
+}
+function stopLive(){
+  if (liveUnsub){ try { liveUnsub(); } catch(e){} liveUnsub = null; }
+  liveBaseline = null;
+}
+
+/* Lancia un brano alla band. Scrive /live/now (sovrascrive il precedente). */
+export async function sendLive(song){
+  if (!song || !song.shareId) throw new Error('Brano non ancora sincronizzato');
+  if (!S.online) throw new Error('Sei offline');
+  if (!S.signedIn) throw new Error('Accedi per usare le notifiche');
+  const { fs, dbInst } = await loadSdk();
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  liveSelfId = id;
+  await withTimeout(fs.setDoc(fs.doc(dbInst, 'live', 'now'), {
+    id,
+    songShareId: song.shareId,
+    title: song.title || '',
+    byEmail: S.email || '',
+    byName: (S.email || '').split('@')[0] || '',
+    at: fs.serverTimestamp()
+  }), 9000, 'notifica');
+  return true;
 }
 
 /* Dimensione di un blocco allegato (caratteri base64). Un documento Firestore
