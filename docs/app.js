@@ -547,7 +547,8 @@ function renderSetlists(){
     : `<div class="empty"><div class="big">📋</div>Nessuna scaletta. Creane una per la serata.</div>`;
   $app.innerHTML = topbar(
     `<button class="btn ghost sq" data-go="library">‹</button> Scalette`,
-    `<button class="btn primary small" data-newsl="1">+ Nuova</button>`) +
+    `<button class="btn ghost small" data-impsl="1">📋 Da elenco</button>
+     <button class="btn primary small" data-newsl="1">+ Nuova</button>`) +
     `<div class="content"><div class="list">${items}</div></div>`;
   bindNav();
   $app.querySelector('[data-newsl]').onclick = async () => {
@@ -556,7 +557,90 @@ function renderSetlists(){
     const sl = await db.putSetlist({ name, songIds: [] });
     await refreshData(); state.setlistId = sl.id; state.view = 'setlist'; render();
   };
+  $app.querySelector('[data-impsl]').onclick = () => importSetlistSheet();
   $app.querySelectorAll('[data-sl]').forEach(c => c.onclick = () => { state.setlistId = c.dataset.sl; state.view='setlist'; render(); });
+}
+
+/* Normalizza un titolo per l'abbinamento: minuscolo, senza accenti/punteggiatura. */
+function normTitle(s){
+  return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/[^a-z0-9]+/g,' ').trim();
+}
+
+/* Abbina un elenco di titoli ai brani già in libreria e crea una scaletta. */
+async function importSetlistFromTitles(name, titles){
+  const all = await db.allSongs();
+  const idx = new Map();
+  for (const s of all){ const k = normTitle(s.title); if (k && !idx.has(k)) idx.set(k, s); }
+  const keys = [...idx.keys()];
+  const ids = []; const seen = new Set(); const unmatched = [];
+  for (const raw of titles){
+    const t = (raw||'').trim(); if (!t) continue;
+    const k = normTitle(t);
+    let s = idx.get(k);
+    if (!s && k.length >= 5){                      // ripiego: titolo con suffisso tonalità ecc.
+      const hit = keys.find(kk => kk === k || kk.startsWith(k) || (k.startsWith(kk) && kk.length >= 5));
+      if (hit) s = idx.get(hit);
+    }
+    if (s){ if (!seen.has(s.id)){ seen.add(s.id); ids.push(s.id); } }
+    else unmatched.push(t);
+  }
+  const sl = await db.putSetlist({ name: name || 'Scaletta', songIds: ids });
+  return { setlist: sl, matched: ids.length, unmatched };
+}
+
+/* Foglio "Importa scaletta da elenco": nome + titoli (uno per riga) o file .txt. */
+function importSetlistSheet(){
+  const ov = openSheet('Importa scaletta da elenco',
+    'Incolla i titoli (uno per riga) o carica un file .txt. I brani già in libreria vengono abbinati automaticamente.', `
+     <label class="field"><span>Nome della scaletta</span>
+       <input class="input" id="isl-name" type="text" placeholder="Es. FIGLI DI UN REMINORE"></label>
+     <label class="field"><span>Titoli (uno per riga)</span>
+       <textarea class="input" id="isl-titles" rows="9" placeholder="A Testa In Giu&#10;Andamento Lento&#10;..." style="font-family:ui-monospace,monospace"></textarea></label>
+     <div class="row">
+       <input type="file" id="isl-file" accept=".txt,text/plain" style="display:none">
+       <button class="btn ghost small" id="isl-load">📂 Carica file .txt</button>
+     </div>
+     <p class="hint" id="isl-msg"></p>
+     <div class="row" style="justify-content:flex-end">
+       <button class="btn primary" id="isl-go">Crea scaletta</button>
+     </div>`);
+  const fileInp = ov.querySelector('#isl-file');
+  ov.querySelector('#isl-load').onclick = () => fileInp.click();
+  fileInp.onchange = async () => {
+    const f = fileInp.files[0]; fileInp.value = '';
+    if (!f) return;
+    const text = await f.text();
+    const lines = text.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    // Se la prima riga inizia con "#" o "nome:", usala come nome scaletta.
+    let nm = null;
+    if (lines.length && /^(#|nome\s*:)/i.test(lines[0])){
+      nm = lines.shift().replace(/^#\s*/,'').replace(/^nome\s*:\s*/i,'').trim();
+    }
+    if (nm) ov.querySelector('#isl-name').value = nm;
+    ov.querySelector('#isl-titles').value = lines.join('\n');
+    ov.querySelector('#isl-msg').textContent = lines.length + ' titoli caricati dal file.';
+  };
+  ov.querySelector('#isl-go').onclick = async () => {
+    const name = ov.querySelector('#isl-name').value.trim();
+    const titles = ov.querySelector('#isl-titles').value.split(/\r?\n/);
+    const msg = ov.querySelector('#isl-msg');
+    if (!name){ msg.style.color = 'var(--danger)'; msg.textContent = 'Dai un nome alla scaletta.'; return; }
+    if (!titles.some(t => t.trim())){ msg.style.color = 'var(--danger)'; msg.textContent = 'Inserisci almeno un titolo.'; return; }
+    msg.style.color = 'var(--muted)'; msg.textContent = 'Abbino i brani…';
+    try {
+      const r = await importSetlistFromTitles(name, titles);
+      await refreshData();
+      ov.remove();
+      let txt = `Scaletta «${name}» creata: ${r.matched} brani abbinati.`;
+      if (r.unmatched.length) txt += `\n\nNON trovati in libreria (${r.unmatched.length}):\n• ` + r.unmatched.join('\n• ');
+      alert(txt);
+      state.setlistId = r.setlist.id; state.view = 'setlist'; render();
+      try { if (sync.syncState().role === 'editor') sync.syncNow(); } catch(e){}
+    } catch(e){
+      msg.style.color = 'var(--danger)'; msg.textContent = 'Errore: ' + (e.message || e);
+    }
+  };
 }
 
 function renderSetlist(){
