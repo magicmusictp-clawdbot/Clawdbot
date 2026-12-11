@@ -868,7 +868,7 @@ function renderSettings(){
      </div>
      <div class="sep"></div>
      <h2 style="font-size:17px">Sincronizzazione online (beta)</h2>
-     <p class="hint">Archivio condiviso <b>solo su invito</b>: vedono i contenuti solo gli account approvati, solo gli <b>editor</b> autorizzati modificano, <b>nessuna cancellazione</b> se non da admin. Al ritorno online si aggiorna da solo. I PDF restano in locale (piano gratuito).</p>
+     <p class="hint">Archivio condiviso <b>solo su invito</b>: vedono i contenuti solo gli account approvati, solo gli <b>editor</b> autorizzati modificano, <b>nessuna cancellazione</b> se non da admin. Al ritorno online si aggiorna da solo. Anche gli <b>spartiti PDF/immagini</b> si sincronizzano per tutti.</p>
      <div id="syncbox"></div>
      <div id="adminbox"></div>
      <div class="sep"></div>

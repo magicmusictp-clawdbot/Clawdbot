@@ -104,6 +104,22 @@ export async function sendPasswordReset(email){
   await auth.sendPasswordResetEmail(authInst, email);
 }
 
+/* Dimensione di un blocco allegato (caratteri base64). Un documento Firestore
+   sta sotto 1 MiB: 700k caratteri lasciano margine abbondante. */
+const ATT_CHUNK = 700000;
+
+/* Scarica un allegato dai suoi blocchi e ricompone il dataUrl. */
+async function downloadAttachment(fs, dbInst, shareId, a){
+  let dataUrl = '';
+  const n = a.nchunks || 0;
+  for (let i = 0; i < n; i++){
+    const c = await fs.getDoc(fs.doc(dbInst, 'songs', shareId, 'attachments', a.id, 'chunks', String(i)));
+    if (!c.exists()) return null;               // blocco mancante: riprova al prossimo sync
+    dataUrl += (c.data().d || '');
+  }
+  return dataUrl || null;
+}
+
 /* ---- PULL: porta in locale le aggiunte del cloud (additivo) ---- */
 async function pullAll(){
   const { fs, dbInst } = await loadSdk();
@@ -112,25 +128,51 @@ async function pullAll(){
   for (const d of songsSnap.docs){
     const x = d.data();
     if (x.deleted) continue;                 // tombstone admin: non cancelliamo in locale in v1
-    await db.mergeSong({
+    const res = await db.mergeSong({
       shareId: d.id,
       title: x.title || '', artist: x.artist || '', key: x.key || '',
       bpm: (x.bpm ?? null), capo: x.capo || 0, transpose: 0,
       tags: x.tags || [], media: [], body: x.body || ''
     });
+    // Allegati (PDF/immagini): scarica quelli non ancora presenti in locale.
+    const att = Array.isArray(x.att) ? x.att : [];
+    if (att.length){
+      const local = res.song;
+      local.media = local.media || [];
+      const sig = m => (m.role||'') + '|' + (m.name||'') + '|' + (m.kind||'');
+      let added = false;
+      for (const a of att){
+        if (!a || !a.id) continue;
+        if (local.media.some(m => m.id === a.id || sig(m) === sig(a))) continue;
+        try {
+          const dataUrl = await downloadAttachment(fs, dbInst, d.id, a);
+          if (dataUrl){
+            local.media.push({ id: a.id, role: a.role||'', kind: a.kind||'image',
+              name: a.name||'', mime: a.mime||'', dataUrl, cloud: true });
+            added = true;
+          }
+        } catch(e){ /* salta: riprova al prossimo sync */ }
+      }
+      if (added) await db.putSong(local);
+    }
     n++;
   }
+  // Scalette: i riferimenti sul cloud sono shareId (stabili tra dispositivi).
+  const songsAll = await db.allSongs();
+  const shareToId = new Map(songsAll.filter(s => s.shareId).map(s => [s.shareId, s.id]));
+  const mapRefs = arr => (arr || []).map(ref => shareToId.get(ref) || ref);
   const slSnap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
   const locals = await db.allSetlists();
   for (const d of slSnap.docs){
     const x = d.data(); if (x.deleted) continue;
+    const incoming = mapRefs(x.songIds);
     const name = (x.name || '').toLowerCase().trim();
     const ex = locals.find(s => (s.name || '').toLowerCase().trim() === name);
     if (ex){
-      const set = new Set([...(ex.songIds || []), ...(x.songIds || [])]);
+      const set = new Set([...(ex.songIds || []), ...incoming]);
       ex.songIds = [...set]; await db.putSetlist(ex);
     } else {
-      await db.putSetlist({ name: x.name || 'Scaletta', songIds: x.songIds || [] });
+      await db.putSetlist({ name: x.name || 'Scaletta', songIds: incoming });
     }
   }
   return n;
@@ -140,6 +182,7 @@ async function pullAll(){
 export async function pushAll(onProgress){
   const { fs, dbInst } = await loadSdk();
   const songs = await db.allSongs();
+  const idToShare = new Map(songs.map(s => [s.id, s.shareId]));
   let i = 0;
   for (const s of songs){
     const ref = fs.doc(dbInst, 'songs', s.shareId);
@@ -147,15 +190,48 @@ export async function pushAll(onProgress){
       title: s.title || '', artist: s.artist || '', key: s.key || '',
       bpm: (s.bpm ?? null), capo: s.capo || 0, tags: s.tags || [],
       body: s.body || '', deleted: false, updatedAt: fs.serverTimestamp()
-      // NB: i PDF/allegati NON vanno sul cloud in v1 (piano Spark) — restano in locale.
     }, { merge: true });
+
+    // Allegati (PDF/immagini) su Firestore, a blocchi. Carica solo i nuovi.
+    const media = s.media || [];
+    if (media.length){
+      const attMeta = [];
+      let flagsChanged = false;
+      for (const m of media){
+        if (!m.dataUrl) continue;
+        if (!m.id){ m.id = db.uid(); flagsChanged = true; }
+        const meta = { id: m.id, role: m.role||'', kind: m.kind||'image',
+          name: m.name||'', mime: m.mime||'', size: m.dataUrl.length };
+        if (!m.cloud){
+          try {
+            const parts = [];
+            for (let p = 0; p < m.dataUrl.length; p += ATT_CHUNK) parts.push(m.dataUrl.slice(p, p + ATT_CHUNK));
+            for (let c = 0; c < parts.length; c++){
+              await fs.setDoc(fs.doc(dbInst, 'songs', s.shareId, 'attachments', m.id, 'chunks', String(c)), { d: parts[c] });
+            }
+            await fs.setDoc(fs.doc(dbInst, 'songs', s.shareId, 'attachments', m.id),
+              { ...meta, nchunks: parts.length, updatedAt: fs.serverTimestamp() });
+            m.cloud = true; m.nchunks = parts.length; flagsChanged = true;
+            meta.nchunks = parts.length;
+            attMeta.push(meta);
+          } catch(e){ /* non riuscito: riprova al prossimo sync, non blocca gli altri */ }
+        } else {
+          meta.nchunks = m.nchunks || Math.ceil(m.dataUrl.length / ATT_CHUNK);
+          attMeta.push(meta);
+        }
+      }
+      if (flagsChanged) await db.putSong(s);
+      // Elenco allegati sul documento del brano (solo metadati): così gli altri sanno cosa scaricare.
+      await fs.setDoc(ref, { att: attMeta }, { merge: true });
+    }
     if (onProgress) onProgress(++i, songs.length);
   }
   const sls = await db.allSetlists();
   for (const sl of sls){
-    const ref = fs.doc(dbInst, 'setlists', sl.id);
-    await fs.setDoc(ref, {
-      name: sl.name || '', songIds: sl.songIds || [],
+    const r = fs.doc(dbInst, 'setlists', sl.id);
+    await fs.setDoc(r, {
+      name: sl.name || '',
+      songIds: (sl.songIds || []).map(id => idToShare.get(id) || id),  // id locale -> shareId
       deleted: false, updatedAt: fs.serverTimestamp()
     }, { merge: true });
   }

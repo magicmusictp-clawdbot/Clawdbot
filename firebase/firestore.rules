@@ -80,12 +80,19 @@ service cloud.firestore {
       allow update: if isEditor() && (isAdmin() || notDeleting());
       allow delete: if isAdmin();
 
-      // Metadati allegati (il file sta su Storage).
+      // Allegati (PDF/immagini): metadati + blocchi del file, dentro Firestore.
       match /attachments/{attId} {
         allow read:   if isMember();
         allow create: if isEditor();
         allow update: if isEditor();
         allow delete: if isAdmin();
+
+        // Blocchi del file (base64 spezzato): li leggono i membri, li scrivono gli editor.
+        match /chunks/{n} {
+          allow read:          if isMember();
+          allow create, update: if isEditor();
+          allow delete:        if isAdmin();
+        }
       }
     }
 
