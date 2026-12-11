@@ -55,6 +55,25 @@ function touchDist(t){
 }
 function enablePinchZoom(el){
   if (!el) return;
+  const end = () => { if (_pinch){ _pinch = null; savePrefs(); } };
+
+  if ('ongesturestart' in window){
+    // iOS Safari: usa SOLO gli eventi gesture nativi (se usassimo anche i touch
+    // a due dita i due meccanismi si scontrerebbero e il font schizzerebbe al max).
+    el.addEventListener('gesturestart', (e) => {
+      e.preventDefault(); _pinch = { fs0: state.prefs.fontSize || 20 };
+    });
+    el.addEventListener('gesturechange', (e) => {
+      if (!_pinch) return;
+      e.preventDefault();
+      const fs = Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(_pinch.fs0 * e.scale)));
+      if (fs !== state.prefs.fontSize){ state.prefs.fontSize = fs; applyPrefs(); }
+    });
+    el.addEventListener('gestureend', (e) => { e.preventDefault(); end(); });
+    return;
+  }
+
+  // Android e altri browser senza eventi gesture: pinch con due dita.
   el.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2){
       _pinch = { d0: touchDist(e.touches), fs0: state.prefs.fontSize || 20 };
@@ -68,21 +87,8 @@ function enablePinchZoom(el){
       if (fs !== state.prefs.fontSize){ state.prefs.fontSize = fs; applyPrefs(); }
     }
   }, { passive: false });
-  const end = () => { if (_pinch){ _pinch = null; savePrefs(); } };
   el.addEventListener('touchend', end);
   el.addEventListener('touchcancel', end);
-  // Safari desktop/trackpad: evita lo zoom di pagina, usa il nostro
-  el.addEventListener('gesturestart', (e) => {
-    e.preventDefault(); _pinch = { d0: 1, fs0: state.prefs.fontSize || 20, gesture: true };
-  });
-  el.addEventListener('gesturechange', (e) => {
-    if (_pinch && _pinch.gesture){
-      e.preventDefault();
-      const fs = Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(_pinch.fs0 * e.scale)));
-      if (fs !== state.prefs.fontSize){ state.prefs.fontSize = fs; applyPrefs(); }
-    }
-  });
-  el.addEventListener('gestureend', (e) => { e.preventDefault(); if (_pinch){ _pinch = null; savePrefs(); } });
 }
 
 async function refreshData(){
@@ -454,6 +460,7 @@ function renderSong(){
     $app.querySelector('[data-capo="1"]').onclick = () => adjust('capo', 1);
     $app.querySelector('[data-reset]').onclick = async () => {
       song.transpose = 0; song.capo = 0; await db.putSong(song); render();
+      try { sync.pushSongNow(song); } catch(e){}
     };
     $app.querySelector('[data-toggle-chords]').onclick = () => {
       state.prefs.chordsVisible = !state.prefs.chordsVisible; savePrefs(); render();
@@ -471,6 +478,7 @@ async function adjust(field, delta){
   if (field === 'capo') song.capo = Math.max(0, Math.min(11, song.capo));
   await db.putSong(song);
   render();
+  try { sync.pushSongNow(song); } catch(e){}   // salva il tono/capo per tutti
 }
 
 /* ---- Pulsazione del tempo (tondino che batte il BPM per ~15s) ---- */
@@ -799,7 +807,7 @@ function renderSetlist(){
       : 'Eliminare il repertorio «' + sl.name + '» (solo su questo dispositivo)?';
     if (!confirm(msg)) return;
     await db.deleteSetlist(sl.id);
-    if (shared){ try { await sync.deleteSetlistShared(sl.name); } catch(e){ alert('Eliminato in locale, ma non sul cloud: ' + (e.message||e.code)); } }
+    if (shared){ try { await sync.deleteSetlistShared(sl.shareId, sl.name); } catch(e){ alert('Eliminato in locale, ma non sul cloud: ' + (e.message||e.code)); } }
     await refreshData(); state.view='setlists'; render();
   };
   $app.querySelector('[data-rensl]').onclick = async () => {
@@ -1431,18 +1439,18 @@ async function loadCloudSetlists(box){
     const live = list.filter(x => !x.deleted);
     if (!live.length){ el.innerHTML = '<p class="hint">Nessun repertorio sul cloud.</p>'; return; }
     el.innerHTML = live.map(s => `
-      <div class="admrow" data-name="${esc(s.name)}">
+      <div class="admrow" data-id="${esc(s.id)}" data-name="${esc(s.name)}">
         <div><b>${esc(s.name)}</b> · <span class="hint">${s.count} brani</span></div>
         <div class="row"><button class="btn small ghost danger" data-act="delsl">Elimina per tutti</button></div>
       </div>`).join('');
     el.querySelectorAll('.admrow').forEach(rowEl => {
       rowEl.querySelector('[data-act="delsl"]').onclick = async () => {
-        const name = rowEl.dataset.name;
+        const id = rowEl.dataset.id, name = rowEl.dataset.name;
         if (!confirm('Eliminare il repertorio «' + name + '» per TUTTI (anche in locale, al prossimo sync)?')) return;
         try {
-          await sync.deleteSetlistShared(name);
-          // rimuovi anche eventuale copia locale con quel nome
-          for (const s of state.setlists){ if ((s.name||'').toLowerCase().trim() === name.toLowerCase().trim()) await db.deleteSetlist(s.id); }
+          await sync.deleteSetlistShared(id, name);
+          // rimuovi anche eventuale copia locale con quello shareId o nome
+          for (const s of state.setlists){ if (s.shareId === id || (s.name||'').toLowerCase().trim() === name.toLowerCase().trim()) await db.deleteSetlist(s.id); }
           await refreshData(); loadCloudSetlists(box);
         } catch(e){ alert('Errore: ' + (e.message||e.code)); }
       };

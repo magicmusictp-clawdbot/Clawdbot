@@ -144,16 +144,20 @@ async function pullAll(){
     const res = await db.mergeSong({
       shareId: d.id,
       title: x.title || '', artist: x.artist || '', key: x.key || '',
-      bpm: (x.bpm ?? null), capo: x.capo || 0, transpose: 0,
+      bpm: (x.bpm ?? null), capo: x.capo || 0, transpose: x.transpose || 0,
       tags: x.tags || [], media: [], body: x.body || ''
     });
+    const local = res.song;
+    let changed = false;
+    // Tono/capo: il cloud è la verità (ultimo valore salvato), così "il tono resta su tutti".
+    const cloudTr = x.transpose || 0, cloudCapo = x.capo || 0;
+    if ((local.transpose || 0) !== cloudTr){ local.transpose = cloudTr; changed = true; }
+    if ((local.capo || 0) !== cloudCapo){ local.capo = cloudCapo; changed = true; }
     // Allegati (PDF/immagini): scarica quelli non ancora presenti in locale.
     const att = Array.isArray(x.att) ? x.att : [];
     if (att.length){
-      const local = res.song;
       local.media = local.media || [];
       const sig = m => (m.role||'') + '|' + (m.name||'') + '|' + (m.kind||'');
-      let added = false;
       for (const a of att){
         if (!a || !a.id) continue;
         if (local.media.some(m => m.id === a.id || sig(m) === sig(a))) continue;
@@ -162,42 +166,46 @@ async function pullAll(){
           if (dataUrl){
             local.media.push({ id: a.id, role: a.role||'', kind: a.kind||'image',
               name: a.name||'', mime: a.mime||'', dataUrl, cloud: true });
-            added = true;
+            changed = true;
           }
         } catch(e){ /* salta: riprova al prossimo sync */ }
       }
-      if (added) await db.putSong(local);
     }
+    if (changed) await db.putSong(local);
     n++;
   }
-  // Scalette: i riferimenti sul cloud sono shareId (stabili tra dispositivi).
+  // Repertori: identità stabile = shareId (= id del documento sul cloud).
   const songsAll = await db.allSongs();
   const shareToId = new Map(songsAll.filter(s => s.shareId).map(s => [s.shareId, s.id]));
   const mapRefs = arr => (arr || []).map(ref => shareToId.get(ref) || ref);
   const slSnap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
-  const locals = await db.allSetlists();
-  const deletedNames = new Set(), liveNames = new Set();
+  const delSet = new Set(await db.getPref('deletedSetlists', []));
+  let delChanged = false;
+  const low = s => (s || '').toLowerCase().trim();
   for (const d of slSnap.docs){
     const x = d.data();
-    const name = (x.name || '').toLowerCase().trim();
-    if (x.deleted){ deletedNames.add(name); continue; }
-    liveNames.add(name);
+    const sid = d.id;                          // shareId del repertorio
+    const locals = await db.allSetlists();
+    if (x.deleted){
+      if (!delSet.has(sid)){ delSet.add(sid); delChanged = true; }
+      // rimuovi la copia locale: per shareId, oppure per nome (documenti vecchi senza shareId)
+      for (const s of locals){
+        if (s.shareId === sid || (!s.shareId && low(s.name) === low(x.name))) await db.deleteSetlist(s.id);
+      }
+      continue;
+    }
+    if (delSet.has(sid)) continue;             // già eliminato localmente: ignora
     const incoming = mapRefs(x.songIds);
-    const ex = locals.find(s => (s.name || '').toLowerCase().trim() === name);
+    let ex = locals.find(s => s.shareId === sid) || locals.find(s => !s.shareId && low(s.name) === low(x.name));
     if (ex){
-      const set = new Set([...(ex.songIds || []), ...incoming]);
-      ex.songIds = [...set]; await db.putSetlist(ex);
+      if (!ex.shareId) ex.shareId = sid;       // aggancia l'id stabile ai vecchi repertori
+      ex.songIds = [...new Set([...(ex.songIds || []), ...incoming])];
+      await db.putSetlist(ex);
     } else {
-      await db.putSetlist({ name: x.name || 'Scaletta', songIds: incoming });
+      await db.putSetlist({ shareId: sid, name: x.name || 'Scaletta', songIds: incoming });
     }
   }
-  // Repertori eliminati dall'admin (tombstone) e non ricreati: rimuovili in locale.
-  for (const name of deletedNames){
-    if (liveNames.has(name)) continue;
-    for (const s of await db.allSetlists()){
-      if ((s.name || '').toLowerCase().trim() === name) await db.deleteSetlist(s.id);
-    }
-  }
+  if (delChanged) await db.setPref('deletedSetlists', [...delSet]);
   return n;
 }
 
@@ -211,7 +219,7 @@ export async function pushAll(onProgress){
     const ref = fs.doc(dbInst, 'songs', s.shareId);
     await fs.setDoc(ref, {
       title: s.title || '', artist: s.artist || '', key: s.key || '',
-      bpm: (s.bpm ?? null), capo: s.capo || 0, tags: s.tags || [],
+      bpm: (s.bpm ?? null), capo: s.capo || 0, transpose: s.transpose || 0, tags: s.tags || [],
       body: s.body || '', deleted: false, updatedAt: fs.serverTimestamp()
     }, { merge: true });
 
@@ -250,8 +258,11 @@ export async function pushAll(onProgress){
     if (onProgress) onProgress(++i, songs.length);
   }
   const sls = await db.allSetlists();
+  const delSet = new Set(await db.getPref('deletedSetlists', []));   // shareId eliminati: non resuscitarli
   for (const sl of sls){
-    const r = fs.doc(dbInst, 'setlists', sl.id);
+    if (!sl.shareId){ sl.shareId = db.sid(); await db.putSetlist(sl); }
+    if (delSet.has(sl.shareId)) continue;                            // repertorio eliminato: non ricaricarlo
+    const r = fs.doc(dbInst, 'setlists', sl.shareId);
     await fs.setDoc(r, {
       name: sl.name || '',
       songIds: (sl.songIds || []).map(id => idToShare.get(id) || id),  // id locale -> shareId
@@ -259,6 +270,17 @@ export async function pushAll(onProgress){
     }, { merge: true });
   }
   return songs.length;
+}
+
+/* Invia subito al cloud il TONO/CAPO di un brano (per salvarlo per tutti). */
+export async function pushSongNow(song){
+  try {
+    if (!S.online || S.role !== 'editor' || !song || !song.shareId) return;
+    const { fs, dbInst } = await loadSdk();
+    await fs.setDoc(fs.doc(dbInst, 'songs', song.shareId),
+      { capo: song.capo || 0, transpose: song.transpose || 0, updatedAt: fs.serverTimestamp() },
+      { merge: true });
+  } catch(e){ /* non bloccante: andrà al prossimo sync completo */ }
 }
 
 /* ---- Sync: prima scarica (tutti), poi carica le modifiche (se editor) ---- */
@@ -301,35 +323,54 @@ export async function deleteSongShared(shareId){
   await fs.setDoc(fs.doc(dbInst, 'songs', shareId), { deleted: true, updatedAt: fs.serverTimestamp() }, { merge: true });
 }
 
-/* Elimina un REPERTORIO dal cloud (tombstone su tutti i documenti con quel nome):
-   sparisce anche sugli altri al sync. Solo l'admin. */
-export async function deleteSetlistShared(name){
-  const nm = (name || '').trim(); if (!nm) return;
+/* Elimina un REPERTORIO specifico dal cloud (tombstone sul suo shareId; i vecchi
+   documenti senza shareId si eliminano per nome). Durevole: ogni dispositivo lo
+   ricorda e non lo ricarica. Solo l'admin. */
+export async function deleteSetlistShared(shareId, name){
   const { fs, dbInst, authInst } = await loadSdk();
   if (!isAdminUser(authInst.currentUser)) throw new Error('Solo l’admin può eliminare dall’archivio condiviso.');
-  const snap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
-  const low = nm.toLowerCase();
-  for (const d of snap.docs){
-    if (((d.data().name || '').trim().toLowerCase()) === low){
-      await fs.setDoc(fs.doc(dbInst, 'setlists', d.id), { deleted: true, name: d.data().name || nm, updatedAt: fs.serverTimestamp() }, { merge: true });
+  const ids = new Set();
+  if (shareId){
+    await fs.setDoc(fs.doc(dbInst, 'setlists', shareId), { deleted: true, name: name || '', updatedAt: fs.serverTimestamp() }, { merge: true });
+    ids.add(shareId);
+  }
+  // Documenti vecchi (senza shareId) con lo stesso nome: tombstone anche loro.
+  const nm = (name || '').trim().toLowerCase();
+  if (nm){
+    const snap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
+    for (const d of snap.docs){
+      if (d.id !== shareId && ((d.data().name || '').trim().toLowerCase()) === nm){
+        await fs.setDoc(fs.doc(dbInst, 'setlists', d.id), { deleted: true, name: d.data().name || '', updatedAt: fs.serverTimestamp() }, { merge: true });
+        ids.add(d.id);
+      }
     }
   }
+  // Memoria locale: non ricaricarli mai più da questo dispositivo.
+  const delSet = new Set(await db.getPref('deletedSetlists', []));
+  ids.forEach(id => delSet.add(id));
+  await db.setPref('deletedSetlists', [...delSet]);
 }
 
-/* Riattiva un nome di repertorio precedentemente eliminato (quando se ne ricrea
-   uno con lo stesso nome), così non viene più rimosso al sync. Solo l'admin. */
+/* Riattiva un repertorio eliminato (quando se ne ricrea uno con lo stesso nome):
+   toglie i tombstone e la memoria locale. Solo l'admin. */
 export async function clearSetlistTombstones(name){
-  const nm = (name || '').trim(); if (!nm) return;
+  const nm = (name || '').trim().toLowerCase(); if (!nm) return;
   try {
     const { fs, dbInst, authInst } = await loadSdk();
     if (!isAdminUser(authInst.currentUser)) return;
     const snap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
-    const low = nm.toLowerCase();
+    const freed = [];
     for (const d of snap.docs){
       const x = d.data();
-      if (x.deleted && ((x.name || '').trim().toLowerCase()) === low){
+      if (x.deleted && ((x.name || '').trim().toLowerCase()) === nm){
         await fs.setDoc(fs.doc(dbInst, 'setlists', d.id), { deleted: false }, { merge: true });
+        freed.push(d.id);
       }
+    }
+    if (freed.length){
+      const delSet = new Set(await db.getPref('deletedSetlists', []));
+      freed.forEach(id => delSet.delete(id));
+      await db.setPref('deletedSetlists', [...delSet]);
     }
   } catch(e){ /* non bloccante */ }
 }

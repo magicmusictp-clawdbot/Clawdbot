@@ -184,6 +184,7 @@ export function putSetlist(sl){
   sl.modified = Date.now();
   if (!sl.created) sl.created = sl.modified;
   if (!sl.id) sl.id = uid();
+  if (!sl.shareId) sl.shareId = sid();   // ID condiviso stabile tra dispositivi
   return tx('setlists', 'readwrite', os => reqP(os.put(sl))).then(() => sl);
 }
 export function deleteSetlist(id){
