@@ -1,5 +1,5 @@
 /* =========================================================================
-   app.js — OFFsong: libreria accordi, scalette, modalità palco. Offline.
+   app.js — OFFsong: libreria accordi, repertori, modalità palco. Offline.
    ========================================================================= */
 import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong, importText } from './chordpro.js';
 import * as db from './db.js';
@@ -240,7 +240,7 @@ function renderLibrary(){
     : `<div class="empty"><div class="big">🎵</div>
        ${(state.query||state.tagFilter) ? 'Nessun risultato.' : 'Libreria vuota. Tocca <b>+ Nuovo</b> per aggiungere un brano,<br>oppure importa un backup dalle Impostazioni.'}</div>`;
   $app.innerHTML = topbar(`<span class="brand"><img class="brand-logo" src="logos/logo-emblem-sm.png" alt=""><span class="brand-name">OFFsong</span></span>`,
-    `<button class="btn ghost sq" data-go="setlists" title="Scalette">📋</button>
+    `<button class="btn ghost sq" data-go="setlists" title="Repertori">📋</button>
      <button class="btn ghost sq" data-go="settings" title="Impostazioni">⚙️</button>
      <button class="btn primary small" data-new="1">+ Nuovo</button>`) +
     `<div class="content">
@@ -272,8 +272,9 @@ function renderLibraryList(list){
 }
 
 /* ---- Visualizza brano ---- */
-async function openSong(id){
+async function openSong(id, fromSetlistId){
   state.songId = id; state.view = 'song';
+  state.songFrom = fromSetlistId || null;   // se aperto da un repertorio, il "indietro" ci torna
   state.currentSong = await db.getSong(id);
   state.songViewKey = defaultViewKey(state.currentSong);
   render();
@@ -321,7 +322,9 @@ function renderSong(){
     body = mediaHtml(view.media);
   }
   $app.innerHTML = topbar(
-    `<button class="btn ghost sq" data-go="library">‹</button>`,
+    state.songFrom
+      ? `<button class="btn ghost sq" data-backset="1">‹</button>`
+      : `<button class="btn ghost sq" data-go="library">‹</button>`,
     `<button class="btn ghost sq" data-edit="1" title="Modifica">✏️</button>
      <button class="btn primary small" data-perform="1">▶ Esegui</button>`) +
    `<div class="content">
@@ -338,6 +341,8 @@ function renderSong(){
      ${body}
    </div>`;
   bindNav();
+  const bk = $app.querySelector('[data-backset]');
+  if (bk) bk.onclick = () => { state.setlistId = state.songFrom; state.songFrom = null; state.view = 'setlist'; render(); };
   $app.querySelector('[data-edit]').onclick = () => openEditor(song.id);
   $app.querySelector('[data-perform]').onclick = () => startPerform([song], 0);
   $app.querySelector('[data-share]').onclick = () => shareSongMenu(song);
@@ -537,22 +542,22 @@ async function saveEditor(){
   toast('Salvato');
 }
 
-/* ---- Scalette ---- */
+/* ---- Repertori ---- */
 function renderSetlists(){
   const items = state.setlists.length ? state.setlists.map(sl => `
     <div class="card" data-sl="${esc(sl.id)}">
       <div class="grow"><div class="title">${esc(sl.name)}</div>
       <div class="sub">${(sl.songIds||[]).length} brani</div></div>
       <span class="pill">▶</span></div>`).join('')
-    : `<div class="empty"><div class="big">📋</div>Nessuna scaletta. Creane una per la serata.</div>`;
+    : `<div class="empty"><div class="big">📋</div>Nessun repertorio. Creane uno per la serata.</div>`;
   $app.innerHTML = topbar(
-    `<button class="btn ghost sq" data-go="library">‹</button> Scalette`,
+    `<button class="btn ghost sq" data-go="library">‹</button> Repertori`,
     `<button class="btn ghost small" data-impsl="1">📋 Da elenco</button>
      <button class="btn primary small" data-newsl="1">+ Nuova</button>`) +
     `<div class="content"><div class="list">${items}</div></div>`;
   bindNav();
   $app.querySelector('[data-newsl]').onclick = async () => {
-    const name = prompt('Nome della scaletta:', 'Serata ' + new Date().toLocaleDateString('it-IT'));
+    const name = prompt('Nome del repertorio:', 'Serata ' + new Date().toLocaleDateString('it-IT'));
     if (!name) return;
     const sl = await db.putSetlist({ name, songIds: [] });
     await refreshData(); state.setlistId = sl.id; state.view = 'setlist'; render();
@@ -567,7 +572,7 @@ function normTitle(s){
     .replace(/[^a-z0-9]+/g,' ').trim();
 }
 
-/* Abbina un elenco di titoli ai brani già in libreria e crea una scaletta. */
+/* Abbina un elenco di titoli ai brani già in libreria e crea un repertorio. */
 async function importSetlistFromTitles(name, titles){
   const all = await db.allSongs();
   const idx = new Map();
@@ -585,15 +590,15 @@ async function importSetlistFromTitles(name, titles){
     if (s){ if (!seen.has(s.id)){ seen.add(s.id); ids.push(s.id); } }
     else unmatched.push(t);
   }
-  const sl = await db.putSetlist({ name: name || 'Scaletta', songIds: ids });
+  const sl = await db.putSetlist({ name: name || 'Repertorio', songIds: ids });
   return { setlist: sl, matched: ids.length, unmatched };
 }
 
-/* Foglio "Importa scaletta da elenco": nome + titoli (uno per riga) o file .txt. */
+/* Foglio "Importa repertorio da elenco": nome + titoli (uno per riga) o file .txt. */
 function importSetlistSheet(){
-  const ov = openSheet('Importa scaletta da elenco',
+  const ov = openSheet('Importa repertorio da elenco',
     'Incolla i titoli (uno per riga) o carica un file .txt. I brani già in libreria vengono abbinati automaticamente.', `
-     <label class="field"><span>Nome della scaletta</span>
+     <label class="field"><span>Nome del repertorio</span>
        <input class="input" id="isl-name" type="text" placeholder="Es. FIGLI DI UN REMINORE"></label>
      <label class="field"><span>Titoli (uno per riga)</span>
        <textarea class="input" id="isl-titles" rows="9" placeholder="A Testa In Giu&#10;Andamento Lento&#10;..." style="font-family:ui-monospace,monospace"></textarea></label>
@@ -603,7 +608,7 @@ function importSetlistSheet(){
      </div>
      <p class="hint" id="isl-msg"></p>
      <div class="row" style="justify-content:flex-end">
-       <button class="btn primary" id="isl-go">Crea scaletta</button>
+       <button class="btn primary" id="isl-go">Crea repertorio</button>
      </div>`);
   const fileInp = ov.querySelector('#isl-file');
   ov.querySelector('#isl-load').onclick = () => fileInp.click();
@@ -612,7 +617,7 @@ function importSetlistSheet(){
     if (!f) return;
     const text = await f.text();
     const lines = text.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-    // Se la prima riga inizia con "#" o "nome:", usala come nome scaletta.
+    // Se la prima riga inizia con "#" o "nome:", usala come nome repertorio.
     let nm = null;
     if (lines.length && /^(#|nome\s*:)/i.test(lines[0])){
       nm = lines.shift().replace(/^#\s*/,'').replace(/^nome\s*:\s*/i,'').trim();
@@ -625,14 +630,14 @@ function importSetlistSheet(){
     const name = ov.querySelector('#isl-name').value.trim();
     const titles = ov.querySelector('#isl-titles').value.split(/\r?\n/);
     const msg = ov.querySelector('#isl-msg');
-    if (!name){ msg.style.color = 'var(--danger)'; msg.textContent = 'Dai un nome alla scaletta.'; return; }
+    if (!name){ msg.style.color = 'var(--danger)'; msg.textContent = 'Dai un nome al repertorio.'; return; }
     if (!titles.some(t => t.trim())){ msg.style.color = 'var(--danger)'; msg.textContent = 'Inserisci almeno un titolo.'; return; }
     msg.style.color = 'var(--muted)'; msg.textContent = 'Abbino i brani…';
     try {
       const r = await importSetlistFromTitles(name, titles);
       await refreshData();
       ov.remove();
-      let txt = `Scaletta «${name}» creata: ${r.matched} brani abbinati.`;
+      let txt = `Repertorio «${name}» creato: ${r.matched} brani abbinati.`;
       if (r.unmatched.length) txt += `\n\nNON trovati in libreria (${r.unmatched.length}):\n• ` + r.unmatched.join('\n• ');
       alert(txt);
       state.setlistId = r.setlist.id; state.view = 'setlist'; render();
@@ -650,28 +655,29 @@ function renderSetlist(){
   const rows = songs.length ? songs.map((s,i) => `
     <div class="card">
       <span class="posbadge">${i+1}</span>
-      <div class="grow"><div class="title">${esc(s.title||'Senza titolo')}</div>
+      <div class="grow" data-open="${esc(s.id)}" style="cursor:pointer"><div class="title">${esc(s.title||'Senza titolo')}</div>
       <div class="sub">${esc(s.artist||'—')}</div></div>
       <button class="btn ghost sq small" data-up="${i}">▲</button>
       <button class="btn ghost sq small" data-down="${i}">▼</button>
       <button class="btn ghost sq small danger" data-rm="${s.id}">✕</button>
     </div>`).join('')
-    : `<div class="empty">Scaletta vuota. Aggiungi dei brani.</div>`;
+    : `<div class="empty">Repertorio vuoto. Aggiungi dei brani.</div>`;
   $app.innerHTML = topbar(
     `<button class="btn ghost sq" data-go="setlists">‹</button> ${esc(sl.name)}`,
     `<button class="btn small" data-add="1">+ Brani</button>
      <button class="btn primary small" data-run="1" ${songs.length?'':'disabled'}>▶ Esegui</button>`) +
     `<div class="content"><div class="list">${rows}</div>
        <div class="sep"></div>
-       <div class="row"><button class="btn ghost danger small" data-delsl="1">Elimina scaletta</button>
+       <div class="row"><button class="btn ghost danger small" data-delsl="1">Elimina repertorio</button>
        <button class="btn ghost small" data-rensl="1">Rinomina</button>
        <button class="btn ghost small" data-sharesl="1" ${songs.length?'':'disabled'}>⤴ Condividi</button></div>
      </div>`;
   bindNav();
   $app.querySelector('[data-run]').onclick = () => startPerform(songs, 0);
   if (songs.length) $app.querySelector('[data-sharesl]').onclick = () =>
-    shareSongsFile(songs, [{ name: sl.name, songIds: sl.songIds }], 'scaletta-' + sl.name);
+    shareSongsFile(songs, [{ name: sl.name, songIds: sl.songIds }], 'repertorio-' + sl.name);
   $app.querySelector('[data-add]').onclick = () => showAddPicker(sl);
+  $app.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openSong(el.dataset.open, sl.id));
   $app.querySelectorAll('[data-up]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.up, -1));
   $app.querySelectorAll('[data-down]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.down, +1));
   $app.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
@@ -679,7 +685,7 @@ function renderSetlist(){
     await db.putSetlist(sl); await refreshData(); render();
   });
   $app.querySelector('[data-delsl]').onclick = async () => {
-    if (!confirm('Eliminare la scaletta?')) return;
+    if (!confirm('Eliminare il repertorio?')) return;
     await db.deleteSetlist(sl.id); await refreshData(); state.view='setlists'; render();
   };
   $app.querySelector('[data-rensl]').onclick = async () => {
@@ -728,7 +734,7 @@ function startPerform(list, index){
   document.addEventListener('keydown', performKey, true);
 }
 function performViewFor(song){
-  // Il brano aperto usa la vista scelta a schermo; gli altri della scaletta
+  // Il brano aperto usa la vista scelta a schermo; gli altri del repertorio
   // usano la vista predefinita del ruolo (così il sax vede il suo spartito).
   const key = (song.id === state.songId) ? state.songViewKey : defaultViewKey(song);
   const views = songViews(song);
@@ -881,7 +887,7 @@ function renderSettings(){
      <div class="sep"></div>
      <h2 style="font-size:17px">Usare offline</h2>
      <p class="hint">Su iPad apri <b>Condividi → Aggiungi alla schermata Home</b>. Da lì l'app parte sempre, anche senza connessione (perfetto quando sei agganciato al WiFi del mixer).</p>
-     <p class="hint">Brani in libreria: <b>${state.songs.length}</b> · Scalette: <b>${state.setlists.length}</b></p>
+     <p class="hint">Brani in libreria: <b>${state.songs.length}</b> · Repertori: <b>${state.setlists.length}</b></p>
    </div>`;
   bindNav();
   $app.querySelectorAll('#role button').forEach(b => b.onclick = () => {
