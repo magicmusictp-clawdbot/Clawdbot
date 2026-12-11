@@ -35,10 +35,20 @@ const MIME = {
 };
 
 const clients = new Set();   // connessioni SSE aperte (gli iPad in ascolto)
+const images = new Map();     // id -> {buf, mime, at}  (ultime immagini inviate alla band)
 
 function broadcast(obj){
   const line = 'data: ' + JSON.stringify(obj) + '\n\n';
   for (const res of clients){ try { res.write(line); } catch(e){} }
+}
+function putImage(dataUrl){
+  const m = /^data:([^;]+);base64,([\s\S]*)$/.exec(dataUrl || '');
+  if (!m) return null;
+  const buf = Buffer.from(m[2], 'base64');
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  images.set(id, { buf, mime: m[1], at: Date.now() });
+  while (images.size > 12){ images.delete(images.keys().next().value); }  // tieni solo le ultime
+  return id;
 }
 
 function readBody(req, limit, cb){
@@ -132,12 +142,37 @@ const server = http.createServer((req, res) => {
       if (err){ res.writeHead(400); res.end('{"ok":false}'); return; }
       let m; try { m = JSON.parse(data || '{}'); } catch(e){ m = {}; }
       broadcast({
+        kind: 'song',
         shareId: String(m.shareId || ''), title: String(m.title || ''),
         byName: String(m.byName || ''), from: String(m.from || ''), at: Date.now()
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end('{"ok":true}');
     });
+    return;
+  }
+
+  // --- Invio di un'immagine/screenshot: la tiene e avvisa tutti ---
+  if (p === '/live/image' && req.method === 'POST'){
+    readBody(req, 24 * 1024 * 1024, (err, data) => {   // fino a ~24 MB (foto già ridotta lato app)
+      if (err){ res.writeHead(413); res.end('{"ok":false,"error":"immagine troppo grande"}'); return; }
+      let m; try { m = JSON.parse(data || '{}'); } catch(e){ m = {}; }
+      const id = putImage(m.dataUrl);
+      if (!id){ res.writeHead(400); res.end('{"ok":false,"error":"immagine non valida"}'); return; }
+      broadcast({ kind: 'image', id, byName: String(m.byName || ''), from: String(m.from || ''), at: Date.now() });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, id }));
+    });
+    return;
+  }
+
+  // --- Consegna di un'immagine inviata alla band ---
+  if (p.startsWith('/live/image/') && req.method === 'GET'){
+    const id = decodeURIComponent(p.slice('/live/image/'.length));
+    const it = images.get(id);
+    if (!it){ res.writeHead(404); res.end('404'); return; }
+    res.writeHead(200, { 'Content-Type': it.mime || 'image/jpeg', 'Cache-Control': 'no-store' });
+    res.end(it.buf);
     return;
   }
 

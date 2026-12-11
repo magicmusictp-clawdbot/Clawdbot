@@ -279,6 +279,26 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .livefrom{ color:var(--muted); font-weight:700; font-size:15px; margin:2px 36px 6px; }
 .livetitle{ font-size:28px; font-weight:900; line-height:1.15; margin:4px 10px 14px; word-break:break-word; }
 .btn.livego{ width:100%; min-height:54px; font-size:18px; font-weight:800; border-radius:14px; }
+
+/* ---- Immagine/screenshot alla band (modalità palco) ---- */
+.gigfab{
+  position:fixed; right:calc(16px + env(safe-area-inset-right));
+  bottom:calc(16px + env(safe-area-inset-bottom)); z-index:120;
+  width:58px; height:58px; border:0; border-radius:50%;
+  background:var(--accent); color:var(--accent-text); font-size:26px; line-height:1;
+  box-shadow:0 8px 22px rgba(0,0,0,.4); display:flex; align-items:center; justify-content:center;
+}
+.gigfab:disabled{ opacity:.6; }
+.livepop.imgpop{ align-items:center; padding:12px; background:rgba(0,0,0,.82); }
+.imgwrap{ position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
+.liveimg{
+  max-width:100%; max-height:100%; width:auto; height:auto;
+  border-radius:10px; box-shadow:0 10px 40px rgba(0,0,0,.6); object-fit:contain;
+}
+.imgpop .liveclose{ top:calc(6px + var(--safe-top)); right:6px; z-index:2; background:rgba(0,0,0,.6); color:#fff; }
+.imgfrom{ position:absolute; top:calc(10px + var(--safe-top)); left:12px; z-index:2;
+  color:#fff; background:rgba(0,0,0,.5); padding:4px 10px; border-radius:10px; margin:0; }
+
 @media (min-width:700px){
   :root{ --lyric-size:22px; --chord-size:17px; }
 }

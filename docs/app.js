@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v35';
+const APP_VERSION = 'v36';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -106,11 +106,80 @@ function startGigLive(){
     _gigES = new EventSource('./live/stream');
     _gigES.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch(_){ return; }
-      if (!m || !m.shareId || m.from === CLIENT_ID) return;   // ignora il proprio invio
+      if (!m || m.from === CLIENT_ID) return;                 // ignora il proprio invio
+      if (m.kind === 'image' && m.id){ showLiveImage(m.id, m.byName); return; }
+      if (!m.shareId) return;
       showLiveSignal({ shareId: m.shareId, title: m.title, byName: m.byName });
     };
     // EventSource si riconnette da solo in caso di caduta: nessuna azione su errore.
   } catch(e){ /* niente cervello: pazienza */ }
+}
+
+/* ---- Immagine/screenshot alla band (solo modalità palco: serve il cervello) ---- */
+// Riduce la foto prima di inviarla: lato palco conta la velocità, non i megapixel.
+function downscaleImage(file, maxDim, quality){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      try { resolve(c.toDataURL('image/jpeg', quality)); }
+      catch(e){ reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('immagine non valida')); };
+    img.src = url;
+  });
+}
+async function sendLiveImage(file){
+  const dataUrl = await downscaleImage(file, 1600, 0.82);
+  const r = await fetch('./live/image', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dataUrl, byName: gigName(), from: CLIENT_ID })
+  });
+  if (!r.ok) throw new Error('Cervello non raggiungibile');
+}
+// Pulsante 📷 fisso in modalità palco: scatta/scegli un'immagine e la manda a tutti.
+function setupGigImage(){
+  if (document.querySelector('.gigfab')) return;
+  const fab = document.createElement('button');
+  fab.className = 'gigfab'; fab.type = 'button';
+  fab.title = 'Manda un\'immagine alla band'; fab.setAttribute('aria-label', 'Manda un\'immagine alla band');
+  fab.textContent = '📷';
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
+  document.body.appendChild(fab); document.body.appendChild(inp);
+  fab.onclick = () => inp.click();
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; inp.value = '';
+    if (!f) return;
+    fab.disabled = true; fab.textContent = '…';
+    try { await sendLiveImage(f); toast('📷 Immagine inviata alla band'); }
+    catch(e){ toast('Non inviata: ' + (e.message || e)); }
+    finally { fab.disabled = false; fab.textContent = '📷'; }
+  };
+}
+// Ricevitore: mostra l'immagine a tutto schermo, finché non la si chiude con ✕.
+function showLiveImage(id, byName){
+  if (_liveOverlay){ _liveOverlay.remove(); _liveOverlay = null; }
+  const who = esc(byName || 'La band');
+  const ov = document.createElement('div');
+  ov.className = 'livepop imgpop';
+  ov.innerHTML = `
+    <div class="imgwrap">
+      <button class="liveclose" id="live-x" aria-label="Chiudi">✕</button>
+      <div class="livefrom imgfrom">📷 ${who}</div>
+      <img class="liveimg" alt="" src="./live/image/${encodeURIComponent(id)}">
+    </div>`;
+  document.body.appendChild(ov);
+  _liveOverlay = ov;
+  const close = () => { if (_liveOverlay === ov) _liveOverlay = null; ov.remove(); };
+  ov.querySelector('#live-x').onclick = close;
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
 }
 /* In modalità palco la libreria la fornisce il cervello (library.json). */
 async function loadGigLibrary(){
@@ -1893,6 +1962,7 @@ async function init(){
   // altrimenti via Firebase quando sei online e loggato.
   if (GIG){
     startGigLive();
+    setupGigImage();   // pulsante 📷 per mandare uno screenshot a tutta la band
   } else {
     sync.onLiveSignal(sig => showLiveSignal(sig));
     sync.initSyncIfEnabled().catch(() => { /* il cloud è opzionale: l'app resta offline */ });
