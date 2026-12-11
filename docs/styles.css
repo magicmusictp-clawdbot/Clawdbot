@@ -88,7 +88,7 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   padding:14px 16px; display:flex; align-items:center; gap:12px; cursor:pointer;
 }
 .card:active{ background:var(--surface-2); }
-.card .title{ font-weight:700; font-size:17px; }
+.card .title{ font-weight:700; font-size:17px; text-transform:uppercase; }
 .card .sub{ color:var(--muted); font-size:14px; margin-top:2px; }
 .card .grow{ flex:1; min-width:0; }
 .card .grow .title,.card .grow .sub{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -101,7 +101,9 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 
 /* ---- Visualizzazione canzone ---- */
 .songhead{ margin-bottom:14px; }
-.songhead .t{ font-size:26px; font-weight:800; letter-spacing:-.02em; line-height:1.1; }
+.songhead .t{ font-size:26px; font-weight:800; letter-spacing:-.02em; line-height:1.1; text-transform:uppercase; }
+/* Titoli brano sempre in MAIUSCOLO, ovunque compaiano. */
+.perform .pt, .scaletta-head .st, .livetitle, #e-title{ text-transform:uppercase; }
 .songhead .a{ color:var(--muted); font-size:16px; margin-top:4px; }
 .controls{
   display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0 18px;

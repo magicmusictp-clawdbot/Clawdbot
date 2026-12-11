@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v32';
+const APP_VERSION = 'v33';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -698,6 +698,14 @@ function renderEditor(){
    </div>`;
   $app.querySelector('[data-cancel]').onclick = () => { state.view = s.id?'song':'library'; if(s.id){ openSong(s.id);} else render(); };
   $app.querySelector('[data-save]').onclick = saveEditor;
+  // Titolo: SEMPRE in maiuscolo (anche nel dato), forzato mentre si digita.
+  const titleInp = document.getElementById('e-title');
+  titleInp.value = (titleInp.value || '').toUpperCase();
+  titleInp.oninput = () => {
+    const pos = titleInp.selectionStart;
+    titleInp.value = titleInp.value.toUpperCase();
+    try { titleInp.setSelectionRange(pos, pos); } catch(_){}
+  };
   $app.querySelector('[data-auto]').onclick = () => {
     const ta = document.getElementById('e-body');
     ta.value = importText(ta.value);
@@ -781,7 +789,7 @@ async function saveEditor(){
   const body = document.getElementById('e-body').value;
   const parsed = parseSong(body);
   s.body = body;
-  s.title = document.getElementById('e-title').value.trim() || parsed.meta.title || 'Senza titolo';
+  s.title = (document.getElementById('e-title').value.trim() || parsed.meta.title || 'Senza titolo').toUpperCase();
   s.artist = document.getElementById('e-artist').value.trim() || parsed.meta.artist || '';
   s.key = document.getElementById('e-key').value.trim() || parsed.meta.key || '';
   s.tags = parseTags(document.getElementById('e-tags').value);
