@@ -1288,8 +1288,10 @@ function renderSyncBox(box, st){
     return;
   }
 
-  // Membro approvato: viewer o editor.
-  const ruolo = st.role === 'editor' ? ('Editor' + (st.email ? ` (${st.email})` : '')) : ('Viewer · sola lettura' + (st.email ? ` (${st.email})` : ''));
+  // Membro approvato: admin, editor o viewer. L'admin NON va etichettato "Editor".
+  const em = st.email ? ` (${st.email})` : '';
+  const ruolo = st.isAdmin ? ('Admin · controllo totale' + em)
+    : (st.role === 'editor' ? ('Editor' + em) : ('Viewer · sola lettura' + em));
   box.innerHTML = `
      <p class="hint">Stato: <b>${esc(stato)}</b> · Ruolo: <b>${esc(ruolo)}</b> · Ultimo sync: ${esc(last)}${st.lastError ? ` · <span style="color:var(--danger)">${esc(st.lastError)}</span>` : ''}</p>
      <div class="row">
@@ -1443,6 +1445,7 @@ async function loadAdminLists(box){
 async function loadCloudSetlists(box){
   const el = box.querySelector('#adm-setlists');
   if (!el) return;
+  if (!sync.syncState().isAdmin){ el.innerHTML = ''; return; }   // sicurezza: solo admin
   el.innerHTML = '<p class="hint">Carico…</p>';
   try {
     const list = await sync.listCloudSetlists();
@@ -1469,6 +1472,7 @@ async function loadCloudSetlists(box){
 }
 
 async function deleteEmptyCloudSetlists(box){
+  if (!sync.syncState().isAdmin){ alert('Solo l\'admin può eliminare dall\'archivio condiviso.'); return; }
   const btn = box.querySelector('#adm-sl-empty');
   try {
     const list = await sync.listCloudSetlists();
