@@ -1307,8 +1307,8 @@ function renderSyncBox(box, st){
   if (push) push.onclick = async () => {
     push.disabled = true; const label = push.textContent; push.textContent = 'Carico…';
     try {
-      const n = await sync.pushAll((i,t) => { push.textContent = `Carico… ${i}/${t}`; });
-      toast('Caricati ' + n + ' brani sul cloud');
+      const n = await sync.pushAll((i,t) => { push.textContent = `Controllo… ${i}/${t}`; });
+      toast(n > 0 ? ('Caricati ' + n + ' elementi modificati') : 'Già tutto sincronizzato: niente da caricare');
     } catch(e){
       alert('Caricamento fallito: ' + (e.code || e.message) + '\n(Serve essere editor autorizzato e le regole pubblicate.)');
     } finally { push.disabled = false; push.textContent = label; renderSyncBox(box); }

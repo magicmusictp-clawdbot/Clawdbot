@@ -137,13 +137,68 @@ async function downloadAttachment(fs, dbInst, shareId, a){
   return dataUrl || null;
 }
 
-/* ---- PULL: porta in locale le aggiunte del cloud (additivo) ---- */
+/* =========================================================================
+   FIRME DI SINCRONIZZAZIONE
+   Il piano gratuito di Firestore ha quote giornaliere (letture/scritture).
+   Per non sprecarle, leggiamo e scriviamo SOLO ciò che è cambiato davvero:
+   - ogni brano ha una "firma" (hash dei campi sincronizzati); se la firma
+     locale coincide con l'ultima nota, il brano NON viene riscritto;
+   - il PULL usa un segnalibro temporale (updatedAt) e scarica solo i
+     documenti modificati dopo l'ultimo sync.
+   ========================================================================= */
+function hashStr(str){
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++){
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+function normTags(t){ return Array.isArray(t) ? [...t].map(x => String(x)).sort() : []; }
+/* Firma del brano LOCALE (deve combaciare con quella del cloud quando il
+   contenuto è uguale). Gli allegati contano per id. */
+function songSigLocal(s){
+  const atts = (s.media || []).filter(m => m && m.dataUrl).map(m => m.id || '').filter(Boolean).sort();
+  return hashStr(JSON.stringify([s.title||'', s.artist||'', s.key||'', (s.bpm ?? null),
+    s.capo||0, s.transpose||0, normTags(s.tags), s.body||'', atts]));
+}
+/* Firma del brano sul CLOUD (stessa normalizzazione). */
+function songSigCloud(x){
+  const atts = (Array.isArray(x.att) ? x.att : []).map(a => (a && a.id) || '').filter(Boolean).sort();
+  return hashStr(JSON.stringify([x.title||'', x.artist||'', x.key||'', (x.bpm ?? null),
+    x.capo||0, x.transpose||0, normTags(x.tags), x.body||'', atts]));
+}
+function setlistSigLocal(sl, idToShare){
+  const ids = (sl.songIds || []).map(id => idToShare.get(id) || id);
+  return hashStr(JSON.stringify([sl.name||'', ids]));
+}
+function setlistSigCloud(x){
+  return hashStr(JSON.stringify([x.name||'', (x.songIds || [])]));
+}
+function tsMillis(ts){ return (ts && typeof ts.toMillis === 'function') ? ts.toMillis() : 0; }
+
+/* ---- PULL: porta in locale SOLO i documenti modificati dall'ultimo sync ---- */
 async function pullAll(){
   const { fs, dbInst } = await loadSdk();
-  const songsSnap = await fs.getDocs(fs.collection(dbInst, 'songs'));
+  // Segnalibro: scarica solo i brani con updatedAt più recente dell'ultimo pull.
+  const wm = Number(await db.getPref('pullWatermark', 0)) || 0;
+  let maxTs = wm;
+  let songsSnap;
+  if (wm > 0 && fs.query && fs.where && fs.Timestamp){
+    songsSnap = await fs.getDocs(fs.query(
+      fs.collection(dbInst, 'songs'),
+      fs.where('updatedAt', '>', fs.Timestamp.fromMillis(wm))));
+  } else {
+    songsSnap = await fs.getDocs(fs.collection(dbInst, 'songs'));   // primo sync: tutto
+  }
   let n = 0;
   for (const d of songsSnap.docs){
     const x = d.data();
+    const ts = tsMillis(x.updatedAt);
+    if (ts > maxTs) maxTs = ts;
     if (x.deleted){                          // tombstone admin: rimuovi anche in locale
       const all = await db.allSongs();
       const hit = all.find(s => s.shareId === d.id);
@@ -180,9 +235,15 @@ async function pullAll(){
         } catch(e){ /* salta: riprova al prossimo sync */ }
       }
     }
+    // Memorizza la firma del cloud: così il PUSH non ri-caricherà questo brano
+    // finché non lo modifichi davvero in locale.
+    const sig = songSigCloud(x);
+    if (local.syncSig !== sig){ local.syncSig = sig; changed = true; }
     if (changed) await db.putSong(local);
     n++;
   }
+  // Avanza il segnalibro (solo se abbiamo visto qualcosa di più recente).
+  if (maxTs > wm) await db.setPref('pullWatermark', maxTs);
   // Repertori: identità stabile = shareId (= id del documento sul cloud).
   const songsAll = await db.allSongs();
   const shareToId = new Map(songsAll.filter(s => s.shareId).map(s => [s.shareId, s.id]));
@@ -223,23 +284,34 @@ export async function pushAll(onProgress){
   const { fs, dbInst } = await loadSdk();
   const songs = await db.allSongs();
   const idToShare = new Map(songs.map(s => [s.id, s.shareId]));
-  let i = 0;
+  let i = 0, pushed = 0;
   for (const s of songs){
+    // Assegna un id a ogni allegato PRIMA della firma (un allegato nuovo deve
+    // cambiare la firma e quindi farsi caricare).
+    let localChanged = false;
+    for (const m of (s.media || [])){ if (m && m.dataUrl && !m.id){ m.id = db.uid(); localChanged = true; } }
+
+    const sig = songSigLocal(s);
+    if (s.syncSig === sig && !localChanged){      // INVARIATO: nessuna scrittura
+      if (onProgress) onProgress(++i, songs.length);
+      continue;
+    }
+
     const ref = fs.doc(dbInst, 'songs', s.shareId);
     await fs.setDoc(ref, {
       title: s.title || '', artist: s.artist || '', key: s.key || '',
       bpm: (s.bpm ?? null), capo: s.capo || 0, transpose: s.transpose || 0, tags: s.tags || [],
       body: s.body || '', deleted: false, updatedAt: fs.serverTimestamp()
     }, { merge: true });
+    pushed++;
 
     // Allegati (PDF/immagini) su Firestore, a blocchi. Carica solo i nuovi.
     const media = s.media || [];
+    let attFailed = false;
     if (media.length){
       const attMeta = [];
-      let flagsChanged = false;
       for (const m of media){
         if (!m.dataUrl) continue;
-        if (!m.id){ m.id = db.uid(); flagsChanged = true; }
         const meta = { id: m.id, role: m.role||'', kind: m.kind||'image',
           name: m.name||'', mime: m.mime||'', size: m.dataUrl.length };
         if (!m.cloud){
@@ -251,19 +323,22 @@ export async function pushAll(onProgress){
             }
             await fs.setDoc(fs.doc(dbInst, 'songs', s.shareId, 'attachments', m.id),
               { ...meta, nchunks: parts.length, updatedAt: fs.serverTimestamp() });
-            m.cloud = true; m.nchunks = parts.length; flagsChanged = true;
+            m.cloud = true; m.nchunks = parts.length;
             meta.nchunks = parts.length;
             attMeta.push(meta);
-          } catch(e){ /* non riuscito: riprova al prossimo sync, non blocca gli altri */ }
+          } catch(e){ attFailed = true; /* riprova al prossimo sync */ }
         } else {
           meta.nchunks = m.nchunks || Math.ceil(m.dataUrl.length / ATT_CHUNK);
           attMeta.push(meta);
         }
       }
-      if (flagsChanged) await db.putSong(s);
       // Elenco allegati sul documento del brano (solo metadati): così gli altri sanno cosa scaricare.
       await fs.setDoc(ref, { att: attMeta }, { merge: true });
     }
+
+    // Salva la firma SOLO se tutto è andato (così un allegato fallito riprova).
+    if (!attFailed) s.syncSig = sig;
+    await db.putSong(s);   // salva id/flag allegati (e la firma, se impostata)
     if (onProgress) onProgress(++i, songs.length);
   }
   const sls = await db.allSetlists();
@@ -271,14 +346,18 @@ export async function pushAll(onProgress){
   for (const sl of sls){
     if (!sl.shareId){ sl.shareId = db.sid(); await db.putSetlist(sl); }
     if (delSet.has(sl.shareId)) continue;                            // repertorio eliminato: non ricaricarlo
+    const sig = setlistSigLocal(sl, idToShare);
+    if (sl.syncSig === sig) continue;                                // INVARIATO: nessuna scrittura
     const r = fs.doc(dbInst, 'setlists', sl.shareId);
     await fs.setDoc(r, {
       name: sl.name || '',
       songIds: (sl.songIds || []).map(id => idToShare.get(id) || id),  // id locale -> shareId
       deleted: false, updatedAt: fs.serverTimestamp()
     }, { merge: true });
+    sl.syncSig = sig; await db.putSetlist(sl);
+    pushed++;
   }
-  return songs.length;
+  return pushed;
 }
 
 /* Invia subito al cloud il TONO/CAPO di un brano (per salvarlo per tutti). */
