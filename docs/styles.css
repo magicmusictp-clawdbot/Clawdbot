@@ -327,3 +327,14 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   display:flex; justify-content:center; margin:14px 0 10px;
 }
 .qrwrap svg{ width:min(280px,72vw); height:auto; border-radius:12px; background:#fff; padding:10px; box-shadow:0 4px 20px rgba(0,0,0,.25); }
+
+/* ---- Conflitto di sincronizzazione ---- */
+.conflictbox{
+  border:2px solid #e0a100; background:rgba(224,161,0,.12); border-radius:14px;
+  padding:12px 14px; margin:10px 0;
+}
+.conflicttitle{ font-weight:800; margin-bottom:4px; }
+.conflictbox .row{ margin-top:8px; }
+.conflictpre{ white-space:pre-wrap; max-height:40vh; overflow:auto; font-size:14px;
+  background:var(--surface-2); padding:8px; border-radius:8px; }
+.pill.pill-warn{ background:#e0a100; color:#000; border-color:transparent; }

@@ -1,6 +1,6 @@
 /* sw.js — service worker: rende l'app disponibile offline.
    Cambia CACHE ad ogni rilascio per aggiornare i file in cache. */
-const CACHE = 'offsong-v36';
+const CACHE = 'offsong-v37';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './chordpro.js',
   './db.js',
   './sync.js',
+  './syncmerge.js',
   './firebase-config.js',
   './invite.html',
   './invite.js',

@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v36';
+const APP_VERSION = 'v37';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -433,6 +433,7 @@ function songCardHtml(s){
   const badges = [];
   if ((s.media||[]).some(m => m.kind==='pdf' || m.kind==='image')) badges.push('<span class="pill">📄 spartito</span>');
   if (s.key) badges.push(`<span class="pill">${esc(s.key)}</span>`);
+  if (s.conflict) badges.unshift('<span class="pill pill-warn" title="Modificato sia qui sia sul cloud">⚠️ conflitto</span>');
   return `<div class="card" data-open="${esc(s.id)}">
       <div class="grow"><div class="title">${esc(s.title||'Senza titolo')}</div>
       <div class="sub">${esc(s.artist||'—')}${(s.tags&&s.tags.length)?' · '+s.tags.map(esc).join(', '):''}</div></div>
@@ -585,6 +586,30 @@ function viewChips(song){
     `<button class="chip ${state.songViewKey===v.key?'on':''}" data-view="${esc(v.key)}">${esc(v.label)}</button>`
   ).join('') + `</div>`;
 }
+/* Riquadro "conflitto di sincronizzazione": il brano è cambiato sia qui sia sul cloud. */
+const CONFLICT_LABELS = { title:'Titolo', artist:'Artista', key:'Tonalità', bpm:'BPM',
+  capo:'Capo', transpose:'Tono', tags:'Tag', body:'Testo e accordi' };
+function conflictHtml(song){
+  const c = song.conflict || {};
+  const fields = (c.fields || []);
+  const cloud = c.cloud || {};
+  const show = v => Array.isArray(v) ? v.join(', ') : (v === null || v === '' ? '—' : String(v));
+  const rows = fields.filter(f => f !== 'body').map(f =>
+    `<div><b>${esc(CONFLICT_LABELS[f] || f)}</b> — qui: ${esc(show(song[f]))} · cloud: ${esc(show(cloud[f]))}</div>`).join('');
+  const bodyDiff = fields.includes('body')
+    ? `<details><summary>Testo e accordi sul cloud</summary><pre class="conflictpre">${esc(cloud.body || '')}</pre></details>` : '';
+  return `<div class="conflictbox" role="alert">
+      <div class="conflicttitle">⚠️ Modificato sia su questo dispositivo sia sul cloud</div>
+      <p class="hint">Campi diversi: ${esc(fields.map(f => CONFLICT_LABELS[f] || f).join(', '))}.
+        Finché non scegli, questo brano non viene caricato: nessuna delle due versioni va persa.</p>
+      ${rows}${bodyDiff}
+      <div class="row">
+        <button class="btn small" data-cf="cloud">☁️ Usa la versione del cloud</button>
+        <button class="btn small" data-cf="mine">📱 Tieni la mia</button>
+      </div>
+    </div>`;
+}
+
 function renderSong(){
   const song = state.currentSong;
   if (!song){ state.view='library'; return render(); }
@@ -632,6 +657,7 @@ function renderSong(){
        ${song.artist ? `<div class="a">${esc(song.artist)}</div>` : ''}
        ${song.bpm ? `<div class="tempo" id="tempoDot" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">♩ = ${song.bpm}</span></div>` : ''}
      </div>
+     ${song.conflict ? conflictHtml(song) : ''}
      <div class="row songacts">
        <button class="btn small ghost" data-share="1">⤴ Condividi</button>
        <button class="btn small ghost" data-addscore="1">＋ Aggiungi il mio spartito</button>
@@ -651,6 +677,20 @@ function renderSong(){
     }
   }
   bindNav();
+  $app.querySelectorAll('[data-cf]').forEach(b => b.onclick = async () => {
+    const choice = b.dataset.cf;
+    const msg = choice === 'cloud'
+      ? 'Usare la versione del cloud? Le modifiche fatte su questo dispositivo a questo brano andranno perse.'
+      : 'Tenere la tua versione? ' + (sync.syncState().role === 'editor'
+          ? 'Verrà caricata e sostituirà quella del cloud per tutti.'
+          : 'Resterà solo su questo dispositivo (non puoi caricare sul cloud).');
+    if (!confirm(msg)) return;
+    await sync.resolveConflict(song.id, choice);
+    state.currentSong = await db.getSong(song.id);
+    await refreshData();
+    toast(choice === 'cloud' ? 'Versione del cloud ripristinata' : 'Tenuta la tua versione');
+    render();
+  });
   const bandBtn = $app.querySelector('[data-band]');
   if (bandBtn) bandBtn.onclick = async () => {
     bandBtn.disabled = true;
@@ -1381,6 +1421,9 @@ function shareBundle(songs, setlists = []){
   const clean = songs.map(s => {
     const c = JSON.parse(JSON.stringify(s));
     delete c.transpose;   // la trasposizione è una preferenza locale
+    delete c.conflict;    // stato di sync di QUESTO dispositivo: non va ai colleghi
+    delete c.cloudAtt;
+    delete c.attTries;
     return c;
   });
   return { app:'offsong', kind:'share', format:1,
@@ -1596,8 +1639,19 @@ function renderSyncBox(box, st){
   const em = st.email ? ` (${st.email})` : '';
   const ruolo = st.isAdmin ? ('Admin · controllo totale' + em)
     : (st.role === 'editor' ? ('Editor' + em) : ('Viewer · sola lettura' + em));
+  const conflicted = state.songs.filter(x => x.conflict);
+  const conflictBox = conflicted.length ? `
+     <div class="conflictbox">
+       <div class="conflicttitle">⚠️ ${conflicted.length} ${conflicted.length === 1 ? 'brano modificato' : 'brani modificati'} sia qui sia sul cloud</div>
+       <p class="hint">Aprili uno per uno (sono segnati ⚠️ nella lista) oppure scegli per tutti:</p>
+       <div class="row">
+         <button class="btn small" id="cf-all-cloud">☁️ Usa il cloud per tutti</button>
+         <button class="btn small" id="cf-all-mine">📱 Tieni le mie per tutti</button>
+       </div>
+     </div>` : '';
   box.innerHTML = `
      <p class="hint">Stato: <b>${esc(stato)}</b> · Ruolo: <b>${esc(ruolo)}</b> · Ultimo sync: ${esc(last)}${st.lastError ? ` · <span style="color:var(--danger)">${esc(st.lastError)}</span>` : ''}</p>
+     ${conflictBox}
      <div class="row">
        <button class="btn" id="sync-now" ${st.online ? '' : 'disabled'}>↻ Sincronizza ora</button>
        ${st.role === 'editor' ? `<button class="btn" id="sync-push">⬆︎ Carica la mia libreria</button>` : ''}
@@ -1607,6 +1661,18 @@ function renderSyncBox(box, st){
   box.querySelector('#sync-now').onclick = () => sync.syncNow();
   box.querySelector('#sync-off').onclick = async () => { await sync.disableSync(); toast('Sincronizzazione disattivata'); };
   box.querySelector('#sync-logout').onclick = async () => { await sync.signOut(); toast('Uscito'); };
+  const resolveAll = async (choice) => {
+    const msg = choice === 'cloud'
+      ? `Usare la versione del cloud per ${conflicted.length} brani? Le modifiche locali a questi brani andranno perse.`
+      : `Tenere la tua versione per ${conflicted.length} brani?` + (st.role === 'editor' ? ' Verranno caricate per tutti.' : '');
+    if (!confirm(msg)) return;
+    for (const x of conflicted) await sync.resolveConflict(x.id, choice);
+    await refreshData();
+    toast('Conflitti risolti: ' + conflicted.length);
+    renderSyncBox(box);
+  };
+  const cfc = box.querySelector('#cf-all-cloud'); if (cfc) cfc.onclick = () => resolveAll('cloud');
+  const cfm = box.querySelector('#cf-all-mine');  if (cfm) cfm.onclick = () => resolveAll('mine');
   const push = box.querySelector('#sync-push');
   if (push) push.onclick = async () => {
     push.disabled = true; const label = push.textContent; push.textContent = 'Carico…';

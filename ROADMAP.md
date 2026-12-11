@@ -38,7 +38,7 @@ Legenda: **Priorità** P0 (blocca il live / rischio dati) · P1 (importante) · 
 
 | # | Criticità | Dove | Gravità | Intervento |
 |---|-----------|------|---------|------------|
-| C1 | **Perdita di modifiche nel sync.** Il pull usa `db.mergeSong`, che sovrascrive i campi solo se sono **vuoti** in locale, poi salva come `syncSig` la firma del **cloud**. Il push confronta quella firma con la firma **locale**: non coincidono, quindi il dispositivo **ricarica la sua versione vecchia** e sovrascrive la modifica fatta altrove. Scenario: modifico il testo sul Mac → l'iPad (editor, stesso account admin) sincronizza → il testo torna quello vecchio per tutti. Riguarda titolo, artista, tonalità, BPM, testo, tag rimossi. | `sync.js` `pullAll()`/`pushAll()`, `db.js` `mergeSong()` | **Critica** | SYN-3 (parte a, in Fase 0) |
+| C1 | **Perdita di modifiche nel sync.** Il pull usa `db.mergeSong`, che sovrascrive i campi solo se sono **vuoti** in locale, poi salva come `syncSig` la firma del **cloud**. Il push confronta quella firma con la firma **locale**: non coincidono, quindi il dispositivo **ricarica la sua versione vecchia** e sovrascrive la modifica fatta altrove. Scenario: modifico il testo sul Mac → l'iPad (editor, stesso account admin) sincronizza → il testo torna quello vecchio per tutti. Riguarda titolo, artista, tonalità, BPM, testo, tag rimossi. | `sync.js` `pullAll()`/`pushAll()`, `db.js` `mergeSong()` | **Critica** | SYN-3 (parte a) — ✅ corretto in v37 |
 | C2 | **Storage leggibile da chiunque sia autenticato, anche in anonimo** (`allow read: if isSignedIn()`; il login anonimo è attivo). L'app oggi **non usa** Storage (gli allegati sono a blocchi in Firestore), quindi l'esposizione reale è bassa, ma la regola è sbagliata. | `firebase/storage.rules` | Alta | SEC-1 |
 | C3 | **Cervello senza autenticazione**: chiunque sia sulla LAN può inviare notifiche/immagini, scaricare `library.json` (tutto il repertorio) e **sovrascrivere la libreria** da `/admin/upload`. | `brain/server.js` | Alta | SEC-3 |
 | C4 | **Le modifiche fatte in modalità palco vanno perse**: restano nell'archivio dell'origine `http://ip-cervello`, non arrivano a Firebase e vengono **cancellate** al caricamento della libreria successiva (`importAll(..., {replace:true})`). | `app.js` `loadGigLibrary()`, `db.js` `importAll()` | Alta | SYN-2, BRN-4 |
@@ -222,6 +222,10 @@ Criteri di accettazione · Test.**
 ### Fase 0 — Hotfix e messa in sicurezza
 
 #### SYN-3 — Gestione conflitti di sincronizzazione *(parte a: hotfix)*
+> ✅ **Fatto in v37.** Fusione a 3 vie per campo (`docs/syncmerge.js`), conflitti visibili e risolvibili
+> (riquadro nel brano + "per tutti" in Impostazioni), stessa correzione per scalette/repertori, allegati mai
+> rimossi dal cloud e al massimo 3 tentativi di download. Verificato con 10 scenari a due dispositivi su
+> Firestore simulato (la v36 ne superava 2 su 10). Il test non è nel repo: entra con DEV-2/PR-1.
 - **Stato:** criticità C1 (perdita di modifiche).
 - **Obiettivo (a):** nel pull, se il brano locale **non è cambiato** dall'ultimo sync
   (`songSigLocal(local) === local.syncSig`), applica i campi del cloud (titolo, artista, tonalità, BPM,
