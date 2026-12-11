@@ -312,6 +312,7 @@ async function openSong(id, fromSetlistId){
   state.songFrom = fromSetlistId || null;   // se aperto da un repertorio, il "indietro" ci torna
   state.currentSong = await db.getSong(id);
   state.songViewKey = defaultViewKey(state.currentSong);
+  state._scrollSongTop = true;   // all'apertura parti sempre dalla prima riga
   render();
 }
 /* Registro temporaneo dei PDF da disegnare (il dataUrl è troppo grande per un attributo). */
@@ -443,6 +444,13 @@ function renderSong(){
      ${viewChips(song)}
      ${body}
    </div>`;
+  // Alla PRIMA apertura parti dalla prima riga (non dall'ultima posizione di
+  // scroll); nei ri-disegni (cambio Tono/accordi) lascia lo scroll dov'è.
+  if (state._scrollSongTop){
+    state._scrollSongTop = false;
+    window.scrollTo(0, 0);
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  }
   bindNav();
   const bk = $app.querySelector('[data-backset]');
   if (bk) bk.onclick = () => { state.setlistId = state.songFrom; state.songFrom = null; state.view = 'setlist'; render(); };
