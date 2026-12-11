@@ -210,18 +210,32 @@ function topbar(title, right = ''){
 /* ---- Libreria ---- */
 function librarySongs(){
   const q = state.query.trim().toLowerCase();
-  let songs = state.songs.filter(s => {
-    if (state.tagFilter && !(s.tags || []).includes(state.tagFilter)) return false;
-    if (q && !((s.title||'').toLowerCase().includes(q) || (s.artist||'').toLowerCase().includes(q))) return false;
-    return true;
-  });
+  const byTitle = (a,b) => (a.title||'').localeCompare(b.title||'','it',{sensitivity:'base'});
+
+  // Filtro per tag selezionato (chip)
+  let base = state.songs.filter(s => !(state.tagFilter && !(s.tags || []).includes(state.tagFilter)));
+
+  if (q){
+    // Rango di corrispondenza: 0 = titolo, 1 = artista, 2 = tag. Esclude il resto.
+    const rankOf = s => {
+      if ((s.title || '').toLowerCase().includes(q))  return 0;
+      if ((s.artist || '').toLowerCase().includes(q)) return 1;
+      if ((s.tags || []).some(t => (t||'').toLowerCase().includes(q))) return 2;
+      return 9;
+    };
+    return base
+      .map(s => ({ s, r: rankOf(s) }))
+      .filter(x => x.r < 9)
+      .sort((a,b) => a.r - b.r || byTitle(a.s, b.s))   // prima i titoli, poi artisti, poi tag; dentro ogni gruppo in ordine alfabetico
+      .map(x => x.s);
+  }
+
   const cmp = {
-    title:  (a,b) => (a.title||'').localeCompare(b.title||'','it',{sensitivity:'base'}),
-    artist: (a,b) => (a.artist||'').localeCompare(b.artist||'','it',{sensitivity:'base'}) || (a.title||'').localeCompare(b.title||'','it'),
+    title:  byTitle,
+    artist: (a,b) => (a.artist||'').localeCompare(b.artist||'','it',{sensitivity:'base'}) || byTitle(a,b),
     recent: (a,b) => (b.modified||0) - (a.modified||0)
   }[state.sort] || null;
-  if (cmp) songs = [...songs].sort(cmp);
-  return songs;
+  return cmp ? [...base].sort(cmp) : base;
 }
 function songCardHtml(s){
   const badges = [];
@@ -248,7 +262,10 @@ function renderLibrary(){
      <button class="btn primary small" data-new="1">+ Nuovo</button>`) +
     `<div class="content">
        <div class="searchbar">
-         <input class="input" id="q" placeholder="Cerca per titolo o artista…" value="${esc(state.query)}">
+         <div class="qwrap">
+           <input class="input" id="q" placeholder="Cerca per titolo, artista o tag…" value="${esc(state.query)}">
+           <button class="qclear" id="qclear" title="Cancella" aria-label="Cancella ricerca" style="${state.query?'':'display:none'}">✕</button>
+         </div>
          <select class="input" id="sort" style="max-width:140px">
            <option value="title" ${state.sort==='title'?'selected':''}>A → Z</option>
            <option value="artist" ${state.sort==='artist'?'selected':''}>Artista</option>
@@ -260,7 +277,16 @@ function renderLibrary(){
      </div>`;
 
   const qi = document.getElementById('q');
-  qi.oninput = () => { state.query = qi.value; renderLibraryList($app.querySelector('.list')); };
+  const qclear = document.getElementById('qclear');
+  qi.oninput = () => {
+    state.query = qi.value;
+    qclear.style.display = qi.value ? '' : 'none';
+    renderLibraryList($app.querySelector('.list'));
+  };
+  qclear.onclick = () => {
+    state.query = ''; qi.value = ''; qclear.style.display = 'none';
+    renderLibraryList($app.querySelector('.list')); qi.focus();
+  };
   document.getElementById('sort').onchange = e => { state.sort = e.target.value; renderLibraryList($app.querySelector('.list')); };
   $app.querySelectorAll('[data-tag]').forEach(b => b.onclick = () => { state.tagFilter = b.dataset.tag || null; render(); });
   bindNav();

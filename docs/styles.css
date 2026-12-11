@@ -64,6 +64,15 @@ button{ font:inherit; cursor:pointer; }
 /* ---- Contenitori ---- */
 .content{ flex:1; padding:14px; max-width:900px; width:100%; margin:0 auto; }
 .searchbar{ display:flex; gap:8px; margin-bottom:12px; }
+.qwrap{ position:relative; flex:1; display:flex; }
+.qwrap .input{ flex:1; padding-right:38px; }
+.qclear{
+  position:absolute; right:6px; top:50%; transform:translateY(-50%);
+  width:28px; height:28px; border:0; border-radius:50%; cursor:pointer;
+  background:var(--border); color:var(--text); font-size:14px; line-height:1;
+  display:flex; align-items:center; justify-content:center; padding:0;
+}
+.qclear:hover{ background:var(--muted); color:var(--bg); }
 .input{
   width:100%; padding:12px 14px; border-radius:12px; border:1px solid var(--border);
   background:var(--surface); color:var(--text); font-size:16px; min-height:44px;

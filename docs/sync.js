@@ -238,20 +238,23 @@ export async function pushAll(onProgress){
   return songs.length;
 }
 
-/* ---- Sync: prima scarica (tutti), poi carica (se editor) ---- */
+/* ---- Sync: prima scarica (tutti), poi carica le modifiche (se editor) ---- */
+let _syncStart = 0;
 export async function syncNow(){
-  if (!S.online || S.syncing) return;
-  if (S.role !== 'viewer' && S.role !== 'editor'){
-    S.lastError = 'Accesso non autorizzato: serve un invito.'; emit(); return;
-  }
-  S.syncing = true; S.lastError = null; S.dataChanged = false; emit();
+  if (!S.online) return;
+  // Protezione anti-blocco: se un sync precedente si è impuntato (>90s), riparti.
+  if (S.syncing && (Date.now() - _syncStart) < 90000) return;
+  S.syncing = true; _syncStart = Date.now(); S.lastError = null; S.dataChanged = false; emit();
   try {
     const pulled = await pullAll();
-    if (S.role === 'editor'){
-      try { await pushAll(); } catch(e){ /* un viewer non può pushare: regole */ }
-    }
+    // Lo SCARICAMENTO è andato: aggiorna subito l'orario (è ciò che conta per vedere i contenuti).
     S.lastSync = new Date();
     S.dataChanged = pulled > 0;   // segnala alla UI di ridisegnare la libreria
+    emit();
+    if (S.role === 'editor'){
+      try { await pushAll(); S.lastSync = new Date(); }
+      catch(e){ S.lastError = 'Caricamento non completato: ' + (e.code || e.message); }
+    }
   } catch(e){ S.lastError = e.code || e.message; }
   S.syncing = false; emit();
   S.dataChanged = false;          // one-shot: non ridisegnare agli emit successivi
