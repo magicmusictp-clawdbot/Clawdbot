@@ -177,7 +177,10 @@ function renderSheet(song){
       let line = '<div class="line">';
       for (const p of ln.parts){
         const ch = p.chord ? esc(transposeChord(p.chord, total, useFlats)) : '';
-        line += `<span class="pair"><span class="chord">${ch}</span><span class="lyric">${esc(p.text)}</span></span>`;
+        // Se la sillaba è vuota (accordo a fine riga o due accordi di fila),
+        // uso uno spazio insecabile: così l'accordo resta SOPRA la riga, mai in linea.
+        const lyr = (p.text == null || p.text === '') ? ' ' : p.text;
+        line += `<span class="pair"><span class="chord">${ch}</span><span class="lyric">${esc(lyr)}</span></span>`;
       }
       line += '</div>';
       html += line;
