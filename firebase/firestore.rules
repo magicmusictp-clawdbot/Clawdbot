@@ -22,17 +22,26 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == 'ZArTc85JFWY1kgayszwkcJrElro2';
     }
 
-    // Editor = admin, oppure un uid presente nella collezione /editors.
-    function isEditor() {
-      return isAdmin() ||
-        (isSignedIn() && exists(/databases/$(database)/documents/editors/$(request.auth.uid)));
+    // Chiave membro = email (minuscolo) dell'account loggato.
+    // (Gli anonimi non hanno email: restano esclusi.)
+    function hasEmail() {
+      return isSignedIn() && request.auth.token.email != null;
+    }
+    function emailKey() {
+      return request.auth.token.email.lower();
     }
 
-    // Membro = editor, oppure un uid presente nella collezione /members.
+    // Editor = admin, oppure un'email presente nella collezione /editors.
+    function isEditor() {
+      return isAdmin() ||
+        (hasEmail() && exists(/databases/$(database)/documents/editors/$(emailKey())));
+    }
+
+    // Membro = editor, oppure un'email presente nella collezione /members.
     // Solo i membri possono LEGGERE i contenuti.
     function isMember() {
       return isEditor() ||
-        (isSignedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)));
+        (hasEmail() && exists(/databases/$(database)/documents/members/$(emailKey())));
     }
 
     // Un aggiornamento NON deve poter marcare il documento come cancellato,
@@ -41,14 +50,14 @@ service cloud.firestore {
       return request.resource.data.get('deleted', false) == false;
     }
 
-    // Elenco editor autorizzati: lo gestisce solo l'admin.
-    match /editors/{uid} {
+    // Elenco editor autorizzati (chiave = email): lo gestisce solo l'admin.
+    match /editors/{email} {
       allow read:  if isSignedIn();
       allow write: if isAdmin();
     }
 
-    // Elenco membri (sola lettura dei contenuti): lo gestisce solo l'admin.
-    match /members/{uid} {
+    // Elenco membri (chiave = email, sola lettura dei contenuti): lo gestisce solo l'admin.
+    match /members/{email} {
       allow read:  if isSignedIn();
       allow write: if isAdmin();
     }

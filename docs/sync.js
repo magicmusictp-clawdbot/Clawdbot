@@ -40,14 +40,18 @@ async function loadSdk(){
   return _fb;
 }
 
-/* Determina il ruolo dell'utente loggato leggendo /editors e /members. */
-async function resolveRole(uid){
-  if (uid === ADMIN_UID) return 'editor';
+/* Chiave membro = email normalizzata (minuscolo, senza spazi). */
+function emailKey(email){ return (email || '').trim().toLowerCase(); }
+
+/* Determina il ruolo dell'utente loggato leggendo /editors e /members PER EMAIL. */
+async function resolveRole(email){
+  const key = emailKey(email);
+  if (!key) return 'none';
   try {
     const { fs, dbInst } = await loadSdk();
-    const ed = await fs.getDoc(fs.doc(dbInst, 'editors', uid));
+    const ed = await fs.getDoc(fs.doc(dbInst, 'editors', key));
     if (ed.exists()) return 'editor';
-    const me = await fs.getDoc(fs.doc(dbInst, 'members', uid));
+    const me = await fs.getDoc(fs.doc(dbInst, 'members', key));
     if (me.exists()) return 'viewer';
   } catch(e){ /* regole: un non-membro può non riuscire a leggere: resta 'none' */ }
   return 'none';
@@ -65,7 +69,7 @@ export async function enableSync(){
     S.signedIn = true; S.ready = true; S.email = u.email || null; S.uid = u.uid;
     S.isAdmin = (u.uid === ADMIN_UID);
     emit();
-    S.role = await resolveRole(u.uid);
+    S.role = S.isAdmin ? 'editor' : await resolveRole(u.email);
     emit();
     if (S.role === 'viewer' || S.role === 'editor') syncNow();
   });
@@ -201,29 +205,32 @@ export async function deleteInviteRequest(id){
   await fs.deleteDoc(fs.doc(dbInst, 'invite_requests', id));
 }
 
-/* Elenca i membri attuali (viewer + editor), escluso l'admin stesso. */
+/* Elenca i membri attuali (viewer + editor). Chiave = email. */
 export async function listMembers(){
   const { fs, dbInst } = await loadSdk();
   const out = [];
   const m = await fs.getDocs(fs.collection(dbInst, 'members'));
-  m.forEach(d => out.push({ uid: d.id, role: 'viewer', email: (d.data() || {}).email || '' }));
+  m.forEach(d => out.push({ key: d.id, role: 'viewer', email: (d.data() || {}).email || d.id }));
   const e = await fs.getDocs(fs.collection(dbInst, 'editors'));
-  e.forEach(d => { if (d.id !== ADMIN_UID) out.push({ uid: d.id, role: 'editor', email: (d.data() || {}).email || '' }); });
+  e.forEach(d => out.push({ key: d.id, role: 'editor', email: (d.data() || {}).email || d.id }));
   return out;
 }
 
-/* Revoca l'accesso a un membro (toglie da members ed editors).
+/* Revoca l'accesso a un membro (toglie da members ed editors), per email.
    NB: l'account di login resta (serve l'SDK admin per cancellarlo), ma senza
    questi documenti non può più leggere nulla. */
-export async function revokeMember(uid){
+export async function revokeMember(key){
   const { fs, dbInst } = await loadSdk();
-  await fs.deleteDoc(fs.doc(dbInst, 'members', uid)).catch(() => {});
-  await fs.deleteDoc(fs.doc(dbInst, 'editors', uid)).catch(() => {});
+  const k = emailKey(key);
+  await fs.deleteDoc(fs.doc(dbInst, 'members', k)).catch(() => {});
+  await fs.deleteDoc(fs.doc(dbInst, 'editors', k)).catch(() => {});
 }
 
-/* Approva un invitato: crea l'account (su un'istanza Firebase secondaria, per
-   non toccare la sessione admin), lo abilita come viewer/editor e gli invia
-   l'email per impostare la password. Tutto lato client, gratis. */
+/* Approva un invitato PER EMAIL. Si assicura che esista un account di login
+   (lo crea su un'istanza Firebase secondaria se manca, senza toccare la
+   sessione admin), poi scrive il ruolo in /members o /editors usando l'email
+   come chiave, e invia l'email per impostare la password. Promuovere un viewer
+   a editor (o viceversa) funziona: sposta semplicemente il documento. */
 export async function approveMember(email, role){
   email = (email || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email non valida.');
@@ -231,29 +238,33 @@ export async function approveMember(email, role){
   if (!authInst.currentUser || authInst.currentUser.uid !== ADMIN_UID){
     throw new Error('Solo l’admin può approvare i membri.');
   }
+  const key = emailKey(email);
+  // Assicura un account di login per questa email (se già esiste, va bene).
+  let created = false;
   const second = app.initializeApp(firebaseConfig, 'offsong-approver-' + Date.now());
   const secondAuth = auth.getAuth(second);
-  let uid = null;
   try {
     const tmpPw = 'Tmp!' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-    const cred = await auth.createUserWithEmailAndPassword(secondAuth, email, tmpPw);
-    uid = cred.user.uid;
+    await auth.createUserWithEmailAndPassword(secondAuth, email, tmpPw);
+    created = true;
     await auth.signOut(secondAuth).catch(() => {});
   } catch(e){
-    await app.deleteApp(second).catch(() => {});
-    if (e.code === 'auth/email-already-in-use'){
-      const err = new Error('Esiste già un account con questa email. Chiedi al collega di accedere una volta (così ottiene un UID), oppure aggiungilo dalla console Firebase col suo UID.');
-      err.code = e.code; throw err;
+    if (e.code !== 'auth/email-already-in-use'){
+      await app.deleteApp(second).catch(() => {});
+      throw e;
     }
-    throw e;
+    // Account già esistente: nessun problema, si procede comunque.
   }
   await app.deleteApp(second).catch(() => {});
-  // Scrive il ruolo come admin (sessione primaria intatta).
-  const coll = role === 'editor' ? 'editors' : 'members';
-  await fs.setDoc(fs.doc(dbInst, coll, uid), { email, role: (role === 'editor' ? 'editor' : 'viewer'), addedAt: fs.serverTimestamp() });
-  // Invia l'email per impostare la password.
+  // Scrive il ruolo (per email). Un solo ruolo alla volta: rimuove dall'altra collezione.
+  const want  = (role === 'editor') ? 'editor' : 'viewer';
+  const coll  = (want === 'editor') ? 'editors' : 'members';
+  const other = (want === 'editor') ? 'members' : 'editors';
+  await fs.setDoc(fs.doc(dbInst, coll, key), { email, role: want, addedAt: fs.serverTimestamp() });
+  await fs.deleteDoc(fs.doc(dbInst, other, key)).catch(() => {});
+  // Invia (o re-invia) l'email per impostare la password.
   try { await auth.sendPasswordResetEmail(authInst, email); } catch(e){ /* non bloccante */ }
-  return { uid, role: (role === 'editor' ? 'editor' : 'viewer') };
+  return { email, role: want, created };
 }
 
 /* ---- Avvio automatico se l'utente aveva attivato la sync ---- */

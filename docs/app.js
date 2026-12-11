@@ -1185,14 +1185,23 @@ async function loadAdminLists(box){
       if (!list.length){ mem.innerHTML = '<p class="hint">Nessun membro oltre a te (admin).</p>'; }
       else {
         mem.innerHTML = list.map(m => `
-          <div class="admrow" data-uid="${esc(m.uid)}">
+          <div class="admrow" data-key="${esc(m.key)}">
             <div>${esc(m.email || '(email non registrata)')} · <b>${m.role==='editor' ? 'Editor (modifica)' : 'Viewer (sola lettura)'}</b></div>
-            <div class="row"><button class="btn small ghost danger" data-act="revoke">Rimuovi</button></div>
+            <div class="row">
+              <button class="btn small ghost" data-act="toggle" data-role="${m.role==='editor'?'viewer':'editor'}">${m.role==='editor' ? '↓ Rendi Viewer' : '↑ Rendi Editor'}</button>
+              <button class="btn small ghost danger" data-act="revoke">Rimuovi</button>
+            </div>
           </div>`).join('');
         mem.querySelectorAll('.admrow').forEach(rowEl => {
+          const key = rowEl.dataset.key;
+          rowEl.querySelector('[data-act="toggle"]').onclick = async (ev) => {
+            const newRole = ev.currentTarget.dataset.role;
+            try { await sync.approveMember(key, newRole); loadAdminLists(box); }
+            catch(e){ alert('Errore: ' + (e.message||e.code)); }
+          };
           rowEl.querySelector('[data-act="revoke"]').onclick = async () => {
             if (!confirm('Rimuovere l\'accesso a questo membro?')) return;
-            try { await sync.revokeMember(rowEl.dataset.uid); loadAdminLists(box); } catch(e){ alert('Errore: ' + (e.message||e.code)); }
+            try { await sync.revokeMember(key); loadAdminLists(box); } catch(e){ alert('Errore: ' + (e.message||e.code)); }
           };
         });
       }
