@@ -786,6 +786,7 @@ function renderSettings(){
      <h2 style="font-size:17px">Sincronizzazione online (beta)</h2>
      <p class="hint">Archivio condiviso <b>solo su invito</b>: vedono i contenuti solo gli account approvati, solo gli <b>editor</b> autorizzati modificano, <b>nessuna cancellazione</b> se non da admin. Al ritorno online si aggiorna da solo. I PDF restano in locale (piano gratuito).</p>
      <div id="syncbox"></div>
+     <div id="adminbox"></div>
      <div class="sep"></div>
      <h2 style="font-size:17px">Backup (consigliato)</h2>
      <p class="hint">Tutti i brani sono salvati <b>sul tuo iPad</b>. Esporta ogni tanto un file di backup da tenere in File o su Google Drive.</p>
@@ -818,6 +819,7 @@ function renderSettings(){
   document.getElementById('shareall').onclick = () => shareSongsFile(state.songs, state.setlists, 'repertorio-offsong');
   document.getElementById('mergein').onclick = () => document.getElementById('shareFile').click();
   renderSyncBox(document.getElementById('syncbox'));
+  renderAdminBox(document.getElementById('adminbox'));
 }
 async function doExport(){
   const data = await db.exportAll();
@@ -1091,6 +1093,111 @@ function renderSyncBox(box, st){
   };
 }
 
+/* ---- Pannello admin: gestione richieste di invito e membri (solo admin) ---- */
+function renderAdminBox(box, st){
+  if (!box) return;
+  st = st || sync.syncState();
+  if (!st.isAdmin){ box.innerHTML = ''; delete box.dataset.init; return; }
+  if (box.dataset.init) return;   // già costruito per questo elemento
+  box.dataset.init = '1';
+  box.innerHTML = `
+      <div class="sep"></div>
+      <h2 style="font-size:17px">Gestione accessi (admin)</h2>
+      <p class="hint">Approva chi ha chiesto l'invito o aggiungi un membro. Chi approvi riceve un'email per impostare la password.</p>
+      <div class="row">
+        <button class="btn" id="adm-refresh">↻ Aggiorna richieste</button>
+      </div>
+      <div id="adm-reqs"><p class="hint">—</p></div>
+      <h3 style="font-size:15px;margin-top:14px">Aggiungi un membro a mano</h3>
+      <div class="row">
+        <input class="input" id="adm-email" type="email" placeholder="email del collega" style="flex:1;min-width:180px">
+        <button class="btn" id="adm-add-v">Aggiungi viewer</button>
+        <button class="btn" id="adm-add-e">Aggiungi editor</button>
+      </div>
+      <p class="hint" id="adm-msg"></p>
+      <h3 style="font-size:15px;margin-top:14px">Membri attuali</h3>
+      <div id="adm-members"><p class="hint">—</p></div>`;
+    box.querySelector('#adm-refresh').onclick = () => loadAdminLists(box);
+    const addv = box.querySelector('#adm-add-v');
+    const adde = box.querySelector('#adm-add-e');
+    const doAdd = async (role) => {
+      const email = box.querySelector('#adm-email').value.trim();
+      await approveFlow(box, email, role, null);
+    };
+  addv.onclick = () => doAdd('viewer');
+  adde.onclick = () => doAdd('editor');
+  loadAdminLists(box);
+}
+
+async function approveFlow(box, email, role, reqId){
+  const msg = box.querySelector('#adm-msg');
+  if (!email){ msg.style.color = 'var(--danger)'; msg.textContent = 'Inserisci un\'email.'; return; }
+  msg.style.color = 'var(--muted)'; msg.textContent = 'Creo l\'account e invio l\'email…';
+  try {
+    const r = await sync.approveMember(email, role);
+    if (reqId){ try { await sync.deleteInviteRequest(reqId); } catch(e){} }
+    msg.style.color = 'var(--muted)';
+    msg.textContent = `Fatto: ${email} abilitato come ${r.role}. Gli ho inviato l'email per impostare la password.`;
+    const inp = box.querySelector('#adm-email'); if (inp) inp.value = '';
+    loadAdminLists(box);
+  } catch(e){
+    msg.style.color = 'var(--danger)';
+    msg.textContent = 'Errore: ' + (e.message || e.code);
+  }
+}
+
+async function loadAdminLists(box){
+  const reqs = box.querySelector('#adm-reqs');
+  const mem = box.querySelector('#adm-members');
+  if (reqs) reqs.innerHTML = '<p class="hint">Carico…</p>';
+  try {
+    const list = await sync.listInviteRequests();
+    if (!list.length){ reqs.innerHTML = '<p class="hint">Nessuna richiesta in attesa.</p>'; }
+    else {
+      reqs.innerHTML = list.map(r => `
+        <div class="admrow" data-id="${esc(r.id)}">
+          <div><b>${esc(r.name || '(senza nome)')}</b> · ${esc(r.email)}${r.createdAt ? ` · <span class="hint">${esc(r.createdAt.toLocaleDateString())}</span>` : ''}
+          ${r.note ? `<div class="hint">${esc(r.note)}</div>` : ''}</div>
+          <div class="row">
+            <button class="btn small" data-act="v">✓ Viewer</button>
+            <button class="btn small" data-act="e">✓ Editor</button>
+            <button class="btn small ghost danger" data-act="del">Elimina</button>
+          </div>
+        </div>`).join('');
+      reqs.querySelectorAll('.admrow').forEach(rowEl => {
+        const id = rowEl.dataset.id;
+        const r = list.find(x => x.id === id);
+        rowEl.querySelector('[data-act="v"]').onclick = () => approveFlow(box, r.email, 'viewer', id);
+        rowEl.querySelector('[data-act="e"]').onclick = () => approveFlow(box, r.email, 'editor', id);
+        rowEl.querySelector('[data-act="del"]').onclick = async () => {
+          try { await sync.deleteInviteRequest(id); loadAdminLists(box); } catch(e){ alert('Errore: ' + (e.message||e.code)); }
+        };
+      });
+    }
+  } catch(e){ if (reqs) reqs.innerHTML = `<p class="hint" style="color:var(--danger)">Impossibile leggere le richieste: ${esc(e.message||e.code)}</p>`; }
+
+  if (mem){
+    mem.innerHTML = '<p class="hint">Carico…</p>';
+    try {
+      const list = await sync.listMembers();
+      if (!list.length){ mem.innerHTML = '<p class="hint">Nessun membro oltre a te (admin).</p>'; }
+      else {
+        mem.innerHTML = list.map(m => `
+          <div class="admrow" data-uid="${esc(m.uid)}">
+            <div>${esc(m.email || '(email non registrata)')} · <b>${esc(m.role)}</b></div>
+            <div class="row"><button class="btn small ghost danger" data-act="revoke">Rimuovi</button></div>
+          </div>`).join('');
+        mem.querySelectorAll('.admrow').forEach(rowEl => {
+          rowEl.querySelector('[data-act="revoke"]').onclick = async () => {
+            if (!confirm('Rimuovere l\'accesso a questo membro?')) return;
+            try { await sync.revokeMember(rowEl.dataset.uid); loadAdminLists(box); } catch(e){ alert('Errore: ' + (e.message||e.code)); }
+          };
+        });
+      }
+    } catch(e){ mem.innerHTML = `<p class="hint" style="color:var(--danger)">Impossibile leggere i membri: ${esc(e.message||e.code)}</p>`; }
+  }
+}
+
 /* ---- Scelta ruolo alla prima apertura ---- */
 function askRole(){
   const ov = document.createElement('div');
@@ -1226,6 +1333,8 @@ async function init(){
   sync.onSyncState(st => {
     const box = document.getElementById('syncbox');
     if (box) renderSyncBox(box, st);
+    const abox = document.getElementById('adminbox');
+    if (abox) renderAdminBox(abox, st);
     if (st && st.dataChanged) refreshData().then(render);
   });
   sync.initSyncIfEnabled().catch(() => { /* il cloud è opzionale: l'app resta offline */ });

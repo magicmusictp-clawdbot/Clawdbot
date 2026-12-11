@@ -19,7 +19,7 @@ import { firebaseConfig, FIREBASE_VERSION as V, ADMIN_UID } from './firebase-con
 let _fb = null;
 const S = {
   enabled: false, ready: false, online: navigator.onLine,
-  signedIn: false, role: 'none', email: null, uid: null,
+  signedIn: false, role: 'none', isAdmin: false, email: null, uid: null,
   syncing: false, lastSync: null, lastError: null, dataChanged: false
 };
 const listeners = new Set();
@@ -36,7 +36,7 @@ async function loadSdk(){
     import(`${base}/firebase-firestore.js`)
   ]);
   const application = app.initializeApp(firebaseConfig);
-  _fb = { auth, fs, authInst: auth.getAuth(application), dbInst: fs.getFirestore(application) };
+  _fb = { app, auth, fs, application, authInst: auth.getAuth(application), dbInst: fs.getFirestore(application) };
   return _fb;
 }
 
@@ -59,10 +59,11 @@ export async function enableSync(){
   const { auth, authInst } = await loadSdk();
   auth.onAuthStateChanged(authInst, async (u) => {
     if (!u || u.isAnonymous){
-      S.signedIn = false; S.ready = false; S.role = 'none'; S.email = null; S.uid = null;
+      S.signedIn = false; S.ready = false; S.role = 'none'; S.isAdmin = false; S.email = null; S.uid = null;
       emit(); return;
     }
     S.signedIn = true; S.ready = true; S.email = u.email || null; S.uid = u.uid;
+    S.isAdmin = (u.uid === ADMIN_UID);
     emit();
     S.role = await resolveRole(u.uid);
     emit();
@@ -76,7 +77,7 @@ export async function enableSync(){
 export async function disableSync(){
   S.enabled = false; db.setPref('syncEnabled', false);
   try { const { auth, authInst } = await loadSdk(); await auth.signOut(authInst); } catch(e){}
-  S.signedIn = false; S.ready = false; S.role = 'none'; S.email = null; S.uid = null; emit();
+  S.signedIn = false; S.ready = false; S.role = 'none'; S.isAdmin = false; S.email = null; S.uid = null; emit();
 }
 
 /* ---- Login / logout (email + password di un account invitato) ---- */
@@ -174,6 +175,85 @@ export async function syncNow(){
   } catch(e){ S.lastError = e.code || e.message; }
   S.syncing = false; emit();
   S.dataChanged = false;          // one-shot: non ridisegnare agli emit successivi
+}
+
+/* =========================================================================
+   FUNZIONI ADMIN (solo per l'account admin — le regole lo impongono lato server)
+   ========================================================================= */
+
+/* Elenca le richieste di invito ricevute (più recenti prima). */
+export async function listInviteRequests(){
+  const { fs, dbInst } = await loadSdk();
+  const snap = await fs.getDocs(fs.collection(dbInst, 'invite_requests'));
+  const out = [];
+  snap.forEach(d => {
+    const x = d.data() || {};
+    const dt = x.createdAt && x.createdAt.toDate ? x.createdAt.toDate() : null;
+    out.push({ id: d.id, name: x.name || '', email: x.email || '', note: x.note || '', createdAt: dt });
+  });
+  out.sort((a, b) => (b.createdAt ? b.createdAt.getTime() : 0) - (a.createdAt ? a.createdAt.getTime() : 0));
+  return out;
+}
+
+/* Elimina una richiesta di invito gestita. */
+export async function deleteInviteRequest(id){
+  const { fs, dbInst } = await loadSdk();
+  await fs.deleteDoc(fs.doc(dbInst, 'invite_requests', id));
+}
+
+/* Elenca i membri attuali (viewer + editor), escluso l'admin stesso. */
+export async function listMembers(){
+  const { fs, dbInst } = await loadSdk();
+  const out = [];
+  const m = await fs.getDocs(fs.collection(dbInst, 'members'));
+  m.forEach(d => out.push({ uid: d.id, role: 'viewer', email: (d.data() || {}).email || '' }));
+  const e = await fs.getDocs(fs.collection(dbInst, 'editors'));
+  e.forEach(d => { if (d.id !== ADMIN_UID) out.push({ uid: d.id, role: 'editor', email: (d.data() || {}).email || '' }); });
+  return out;
+}
+
+/* Revoca l'accesso a un membro (toglie da members ed editors).
+   NB: l'account di login resta (serve l'SDK admin per cancellarlo), ma senza
+   questi documenti non può più leggere nulla. */
+export async function revokeMember(uid){
+  const { fs, dbInst } = await loadSdk();
+  await fs.deleteDoc(fs.doc(dbInst, 'members', uid)).catch(() => {});
+  await fs.deleteDoc(fs.doc(dbInst, 'editors', uid)).catch(() => {});
+}
+
+/* Approva un invitato: crea l'account (su un'istanza Firebase secondaria, per
+   non toccare la sessione admin), lo abilita come viewer/editor e gli invia
+   l'email per impostare la password. Tutto lato client, gratis. */
+export async function approveMember(email, role){
+  email = (email || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email non valida.');
+  const { app, auth, fs, authInst, dbInst } = await loadSdk();
+  if (!authInst.currentUser || authInst.currentUser.uid !== ADMIN_UID){
+    throw new Error('Solo l’admin può approvare i membri.');
+  }
+  const second = app.initializeApp(firebaseConfig, 'offsong-approver-' + Date.now());
+  const secondAuth = auth.getAuth(second);
+  let uid = null;
+  try {
+    const tmpPw = 'Tmp!' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    const cred = await auth.createUserWithEmailAndPassword(secondAuth, email, tmpPw);
+    uid = cred.user.uid;
+    await auth.signOut(secondAuth).catch(() => {});
+  } catch(e){
+    await app.deleteApp(second).catch(() => {});
+    if (e.code === 'auth/email-already-in-use'){
+      const err = new Error('Esiste già un account con questa email. Chiedi al collega di accedere una volta (così ottiene un UID), oppure aggiungilo dalla console Firebase col suo UID.');
+      err.code = e.code; throw err;
+    }
+    throw e;
+  }
+  await app.deleteApp(second).catch(() => {});
+  // Scrive il ruolo come admin (sessione primaria intatta).
+  const coll = role === 'editor' ? 'editors' : 'members';
+  await fs.setDoc(fs.doc(dbInst, coll, uid), { email, role: (role === 'editor' ? 'editor' : 'viewer'), addedAt: fs.serverTimestamp() });
+  // Invia l'email per impostare la password.
+  try { await auth.sendPasswordResetEmail(authInst, email); } catch(e){ /* non bloccante */ }
+  return { uid, role: (role === 'editor' ? 'editor' : 'viewer') };
 }
 
 /* ---- Avvio automatico se l'utente aveva attivato la sync ---- */
