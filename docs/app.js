@@ -10,7 +10,15 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v30';
+const APP_VERSION = 'v31';
+
+/* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
+   via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
+   (SSE), NON via Firebase, e la libreria si carica dal cervello. Sul sito
+   normale (https) resta tutto come prima (notifiche via internet). */
+const GIG = location.protocol === 'http:' &&
+  !['localhost', '127.0.0.1', ''].includes(location.hostname);
+const CLIENT_ID = Math.random().toString(36).slice(2, 10);
 
 const state = {
   view: 'library',
@@ -69,6 +77,54 @@ function showLiveSignal(sig){
     const musician = state.prefs.role === 'musicista';
     openSong(local.id, null, { landMedia: musician });
   };
+}
+
+/* ---- Trasporto notifiche: locale (SSE dal cervello) o internet (Firebase) ---- */
+function gigName(){
+  let n = (state.prefs.displayName || '').trim();
+  if (!n){
+    n = (prompt('Il tuo nome (come ti vede la band):', '') || '').trim();
+    if (n){ state.prefs.displayName = n; db.setPref('prefs', state.prefs); }
+  }
+  return n || 'qualcuno';
+}
+async function liveSend(song){
+  if (!song || !song.shareId) throw new Error('Brano non ancora sincronizzato');
+  if (GIG){
+    const r = await fetch('./live/send', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shareId: song.shareId, title: song.title || '', byName: gigName(), from: CLIENT_ID })
+    });
+    if (!r.ok) throw new Error('Cervello non raggiungibile');
+  } else {
+    await sync.sendLive(song);
+  }
+}
+let _gigES = null;
+function startGigLive(){
+  try {
+    _gigES = new EventSource('./live/stream');
+    _gigES.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch(_){ return; }
+      if (!m || !m.shareId || m.from === CLIENT_ID) return;   // ignora il proprio invio
+      showLiveSignal({ shareId: m.shareId, title: m.title, byName: m.byName });
+    };
+    // EventSource si riconnette da solo in caso di caduta: nessuna azione su errore.
+  } catch(e){ /* niente cervello: pazienza */ }
+}
+/* In modalità palco la libreria la fornisce il cervello (library.json). */
+async function loadGigLibrary(){
+  try {
+    const res = await fetch('./library.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !Array.isArray(data.songs)) return;
+    const stamp = String(data.exported || data.updated || '');
+    const last = await db.getPref('gigLibStamp', '');
+    if (stamp && stamp === last) return;        // questa versione è già caricata
+    await db.importAll(data, { replace: true }); // il cervello è la verità per la serata
+    await db.setPref('gigLibStamp', stamp || String(Date.now()));
+  } catch(e){ /* nessuna libreria sul cervello: si usa quella locale */ }
 }
 function applyPrefs(){
   document.documentElement.dataset.theme = state.prefs.theme;
@@ -468,7 +524,7 @@ function renderSong(){
   // Niente selettore di vista: è ridondante.
   const hasChords = hasChordContent(song) || !(song.media && song.media.length);
   const S = sync.syncState();
-  const canLive = S.online && S.signedIn && (S.role === 'editor' || S.role === 'viewer');
+  const canLive = GIG || (S.online && S.signedIn && (S.role === 'editor' || S.role === 'viewer'));
   const bandHtml = canLive
     ? `<button class="btn small bandbtn" data-band="1" title="Notifica questo brano alla band">🔔 band</button>`
     : '';
@@ -529,7 +585,7 @@ function renderSong(){
   const bandBtn = $app.querySelector('[data-band]');
   if (bandBtn) bandBtn.onclick = async () => {
     bandBtn.disabled = true;
-    try { await sync.sendLive(song); toast('🔔 Lanciato alla band: ' + (song.title || '')); }
+    try { await liveSend(song); toast('🔔 Lanciato alla band: ' + (song.title || '')); }
     catch(e){ toast('Non inviato: ' + (e.message || e.code || e)); }
     finally { bandBtn.disabled = false; }
   };
@@ -1783,6 +1839,7 @@ async function init(){
   } catch(e){ /* usa default */ }
   state.prefs.chordsVisible = true;   // accordi sempre visibili (niente più toggle)
   applyPrefs();
+  if (GIG) await loadGigLibrary();    // modalità palco: la libreria arriva dal cervello
   await seedIfEmpty();
   await refreshData();
   setupImport();
@@ -1804,9 +1861,14 @@ async function init(){
     if (abox) renderAdminBox(abox, st);
     if (st && st.dataChanged) refreshData().then(render);
   });
-  // "Notifica alla band": un altro membro ha lanciato un brano → avviso persistente.
-  sync.onLiveSignal(sig => showLiveSignal(sig));
-  sync.initSyncIfEnabled().catch(() => { /* il cloud è opzionale: l'app resta offline */ });
+  // "Notifica alla band": in modalità palco (offline) via SSE dal cervello;
+  // altrimenti via Firebase quando sei online e loggato.
+  if (GIG){
+    startGigLive();
+  } else {
+    sync.onLiveSignal(sig => showLiveSignal(sig));
+    sync.initSyncIfEnabled().catch(() => { /* il cloud è opzionale: l'app resta offline */ });
+  }
 
   if ('serviceWorker' in navigator){
     try { await navigator.serviceWorker.register('./sw.js'); } catch(e){ /* offline fallback non critico */ }

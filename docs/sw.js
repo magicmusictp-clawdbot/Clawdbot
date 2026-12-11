@@ -1,6 +1,6 @@
 /* sw.js — service worker: rende l'app disponibile offline.
    Cambia CACHE ad ogni rilascio per aggiornare i file in cache. */
-const CACHE = 'offsong-v30';
+const CACHE = 'offsong-v31';
 const ASSETS = [
   './',
   './index.html',
@@ -43,6 +43,10 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
+  // Modalità palco (cervello locale): il canale realtime e la libreria vanno
+  // SEMPRE in rete, mai in cache (SSE non si può mettere in cache).
+  const url = new URL(req.url);
+  if (url.pathname.indexOf('/live/') !== -1 || url.pathname.endsWith('/library.json')) return;
   // Cache-first: tutto ciò che serve è precaricato; aggiorna in background.
   e.respondWith(
     caches.match(req).then(cached => {

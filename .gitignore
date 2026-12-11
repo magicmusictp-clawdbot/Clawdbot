@@ -1,0 +1,4 @@
+# Libreria caricata sul "cervello" di palco a runtime (può essere grande e
+# contiene i contenuti dell'utente): non va committata.
+docs/library.json
+brain/www/library.json

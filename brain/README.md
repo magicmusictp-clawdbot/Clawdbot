@@ -1,0 +1,85 @@
+# OFFsong — "Cervello" di palco (notifiche band offline)
+
+Piccolo programma che fa funzionare la **🔔 Notifica alla band** *dal vivo, senza
+internet*, su una rete locale (es. in un locale senza campo).
+
+Gira su un **vecchio telefono Android** (con Termux) o su un **PC/portatile**
+collegato alla stessa rete del mixer. Fa tre cose:
+
+1. serve l'app OFFsong in locale → `http://<indirizzo-del-cervello>:8080`
+2. rimbalza le notifiche 🔔 tra i dispositivi in tempo reale (offline)
+3. riceve la libreria dei brani dall'admin e la distribuisce agli iPad
+
+---
+
+## 1) La rete (consigliata: router + mixer via cavo)
+
+Tutti i dispositivi devono **vedersi tra loro**. L'access point interno del Ui24R
+potrebbe isolare i dispositivi, quindi la via sicura è:
+
+- Un **router** fa da rete locale, **anche senza internet** (va bene un router
+  che avete già). Usa la sua WiFi **normale**, NON la rete "ospite/guest"
+  (quella isola i dispositivi).
+- Collega il **mixer Ui24R al router via cavo Ethernet** (porta "ETHERNET", non
+  "ETHERNET 2"; su una porta LAN del router, non quella WAN/Internet). Il mixer
+  cablato è più stabile del suo stesso WiFi.
+- **iPad** e **telefono-cervello** si collegano al **WiFi del router**.
+
+> Suggerimento: dai al telefono-cervello un **IP fisso** (nelle impostazioni WiFi
+> del telefono, o come "DHCP reservation" sul router), così l'indirizzo da aprire
+> sugli iPad non cambia mai.
+
+## 2) Avviare il cervello
+
+### Su Android (Termux)
+
+1. Installa **Termux** (da F-Droid, è la versione aggiornata).
+2. Nel terminale:
+   ```
+   pkg update && pkg install nodejs git
+   git clone https://github.com/magicmusictp-clawdbot/Clawdbot
+   cd Clawdbot/brain
+   node server.js
+   ```
+3. Il programma stampa l'indirizzo da aprire, es. `http://192.168.1.50:8080`.
+4. Tieni Termux aperto durante la serata. (Per non far spegnere lo schermo/CPU:
+   `termux-wake-lock`.)
+
+Aggiornare in futuro: `cd Clawdbot && git pull`.
+
+### Su PC/portatile (Windows, Mac, Linux)
+
+1. Installa **Node.js** (nodejs.org).
+2. Scarica il progetto, apri una console nella cartella `brain` ed esegui:
+   ```
+   node server.js
+   ```
+
+Per cambiare porta: `PORT=9000 node server.js`.
+
+## 3) Caricare la libreria (una volta, e a ogni aggiornamento dei brani)
+
+1. Nell'app OFFsong normale: **Impostazioni → Esporta backup** (ottieni un file
+   `.offsong.json`).
+2. Sul cervello apri **`http://<indirizzo>:8080/admin`**, scegli quel file e premi
+   **Carica**.
+3. Fatto: gli iPad scaricheranno la libreria dal cervello al prossimo avvio.
+
+## 4) Sugli iPad, durante la serata
+
+- Apri **`http://<indirizzo-del-cervello>:8080`** (aggiungilo alla schermata Home
+  per comodità: diventa "modalità palco").
+- La 🔔 **band** ora viaggia **in locale, offline**: chi apre un brano e tocca la
+  campanella fa comparire l'avviso sugli altri iPad, che aprono il brano nella
+  propria vista (cantante → testo&accordi, musicista → primo spartito).
+
+---
+
+## Note
+
+- **Niente internet richiesto**: tutto resta sulla rete locale.
+- A **casa / in prova** (con internet) continuate a usare l'app normale
+  `https://offsongapp.pages.dev`: lì la 🔔 funziona via internet, senza cervello.
+- `library.json` viene creato a runtime dal comando /admin: **non** è nel
+  repository (è grande e contiene i vostri contenuti).
+- Nessuna password sul pannello /admin: è pensato per una rete locale fidata.
