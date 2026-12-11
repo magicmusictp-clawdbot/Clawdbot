@@ -2,3 +2,11 @@
 # contiene i contenuti dell'utente): non va committata.
 docs/library.json
 brain/www/library.json
+
+# Strumenti di sviluppo/test (package.json nella radice): mai nell'app servita.
+node_modules/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+database-debug.log
+storage-debug.log

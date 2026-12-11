@@ -32,10 +32,10 @@
 | # | Rischio | Evidenza | Stato / ID |
 |---|---|---|---|
 | R1 | **Perdita di modifiche tra editor** ("vince chi carica per ultimo", scalette riordinate annullate, brani tolti che ricomparivano) | `sync.js` pull/push fino alla v36 | **Corretto in v37** (fusione a 3 vie con base, conflitti espliciti). Resta per **ID17**: nessuna revisione lato server, nessuna outbox idempotente, scrittura senza precondizione, quindi una finestra di secondi se due editor caricano insieme. |
-| R2 | **Un editor può "resuscitare" un brano cancellato dall'admin**: `notDeleting()` controlla solo il documento *nuovo*, quindi un update con `deleted:false` su una tombstone è permesso. Inoltre il push scrive sempre `deleted:false`. | `firebase/firestore.rules` (songs/setlists `update`), `sync.js` `pushAll` | **ID05** (P0) |
+| R2 | **Un editor può "resuscitare" un brano cancellato dall'admin**: `notDeleting()` controlla solo il documento *nuovo*, quindi un update con `deleted:false` su una tombstone è permesso. Inoltre il push scrive sempre `deleted:false`. | `firebase/firestore.rules` (songs/setlists `update`), `sync.js` `pushAll` — **confermato sull'emulatore** (`tests/rules`, todo R2) | **ID05** (P0) |
 | R3 | **Identità per email non verificata**: le regole usano `request.auth.token.email` senza `email_verified`. L'approvazione salva il ruolo **prima** di creare l'account e ignora `email-already-in-use`. Chi registra per primo un'email invitata, o fa approvare un'email che ha già registrato lui, ottiene l'accesso con la propria password. | `sync.js` approvazione (`createUserWithEmailAndPassword` su app secondaria, errore ignorato), regole `isEditor`/`isMember` | **Prerequisito non selezionato (§8)**: blocca il rilascio cloud? Decisione tua (§7). |
-| R4 | **Elenchi `/editors` e `/members` leggibili (anche come lista) da qualsiasi utente autenticato, anonimi compresi**; `invite.html` fa l'accesso anonimo. Le email della band sono esposte. | regole `allow read: if isSignedIn()`, `invite.js:40` | **Prerequisito non selezionato (§8)**. La correzione è piccola (lettura solo del proprio documento, lista solo admin). |
-| R5 | Storage: `write` comprende `delete`, quindi anche gli editor possono cancellare | `firebase/storage.rules` | **ID04**: rischio oggi nullo (bucket inattivo). Proposta: regole *deny-all* nel repo e **non attivare** Storage (HOLD billing). |
+| R4 | **Elenchi `/editors` e `/members` leggibili (anche come lista) da qualsiasi utente autenticato, anonimi compresi**; `invite.html` fa l'accesso anonimo. Le email della band sono esposte. | regole `allow read: if isSignedIn()`, `invite.js:40` — **confermato sull'emulatore** (todo R4) | **Prerequisito non selezionato (§8)**. La correzione è piccola (lettura solo del proprio documento, lista solo admin). |
+| R5 | Storage: `write` comprende `delete`, quindi anche gli editor possono cancellare | `firebase/storage.rules` — **confermato sull'emulatore** (todo R5) | **ID04**: rischio oggi nullo (bucket inattivo). Proposta: regole *deny-all* nel repo e **non attivare** Storage (HOLD billing). |
 | R6 | **Cervello senza autenticazione** su tutti gli endpoint (admin, upload libreria, live, immagini, `library.json`) | `brain/server.js` | **ID06** copre admin e upload. `/live` e libreria sono un prerequisito §8. |
 | R7 | **Modifiche in modalità palco perse** (origine `http://IP` separata; `importAll(replace)` le cancella) e **app palco che non si riapre a freddo** senza cervello (niente service worker su http) | `app.js` `loadGigLibrary`, `db.js` `importAll` | **ID07, ID12, ID18** |
 | R8 | Nessun `navigator.storage.persist()`, nessun backup automatico | `app.js` init | **ID16, ID10** |
@@ -45,13 +45,12 @@
 
 ## 4. Copertura test
 
-- **Nel repo: zero.**
-- **Fuori dal repo** (scratchpad di sessione, verrebbe perso): banco con `sync.js`/`db.js` **reali** su due "dispositivi",
-  Firestore simulato e `fake-indexeddb`. 10 scenari: modifica concorrente, brani pre-v37, campi diversi, stesso campo
-  (conflitto + "tieni la mia"), riordino scaletta, rimozione da repertorio, allegato non scaricato, idempotenza,
-  allegato nuovo, tetto ai tentativi di download. **v36: 2/10 · v37: 10/10.**
-- Proposta: portarlo in `tests/sync/` come primo mattone di **ID20**, con `fake-indexeddb` dipendenza di sviluppo a
-  versione fissata (ammessa dal mandato).
+**Aggiornamento F0-1:** i test sono nel repo, in `tests/` (vedi `tests/README.md`).
+- `npm run test:sync`: **21/21**. Dentro: 11 test sulle regole di fusione e 10 scenari a due dispositivi con
+  `sync.js`/`db.js` reali. Gli stessi scenari sul codice v36 ne superano 2 su 10.
+- `npm run test:rules` su emulatori `demo-offsong`: **47 superati, 0 falliti, 7 `todo`**. I `todo` confermano
+  R2 (2 casi), R4 (2) e R5 (3) sul vero motore delle regole.
+- Non coperto: interfaccia, cervello, chordpro/import, prove su iPad reale.
 
 ## 5. Backup disponibili
 
@@ -65,7 +64,7 @@
 
 | PR | Contenuto | ID | Serve da te |
 |---|---|---|---|
-| F0-1 | `package.json` di sviluppo fuori da `docs/` (versioni fissate), `tests/sync/` (porting del banco), `firebase.json` **solo emulatori**, `tests/rules/` con la matrice anonimo/non-membro/membro/editor/admin | 02, 03, 20 (inizio) | — |
+| F0-1 ✅ | `package.json` di sviluppo in `tests/` (versioni fissate), `tests/sync/` (porting del banco), `firebase.json` **solo emulatori**, `tests/rules/` con la matrice anonimo/non-membro/membro/editor/admin | 02, 03, 20 (inizio) | — |
 | F0-2 | Regole: tombstone non resuscitabili (update consentito solo se il documento *attuale* non è cancellato, o se admin); `storage.rules` deny-all; test che falliscono sulle regole attuali e passano sulle nuove | 05, 04 | Pubblicazione in Console (prima staging) |
 | F0-3 | Configurazione per hostname (produzione vs staging/anteprime/localhost), badge TEST | 01 | Creare il progetto Firebase di staging (gratis) |
 | F0-4 | Workflow GitHub Actions: `node --check`, test unitari, test regole e sync su emulatore, controllo `APP_VERSION == CACHE`, controllo leggerezza (no import "bare", budget KB) | 08, 39 | Decisione sul ramo stabile |
