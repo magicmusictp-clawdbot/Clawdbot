@@ -8,6 +8,10 @@ import * as sync from './sync.js';
 
 const $app = document.getElementById('app');
 
+/* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
+   Impostazioni per essere sicuri di lavorare con la build corretta. */
+const APP_VERSION = 'v25';
+
 const state = {
   view: 'library',
   songs: [],
@@ -399,37 +403,34 @@ function viewChips(song){
 function renderSong(){
   const song = state.currentSong;
   if (!song){ state.view='library'; return render(); }
-  const view = currentView(song);
-  const isChords = view.kind === 'chordpro';
-  const t = song.transpose || 0, capo = song.capo || 0;
-  let body;
-  if (isChords){
+  const t = song.transpose || 0;
+  // Mostra SEMPRE tutto: testo&accordi (se presenti) e, sotto, ogni spartito.
+  // Niente selettore di vista: è ridondante.
+  const hasChords = hasChordContent(song) || !(song.media && song.media.length);
+  let body = '';
+  if (hasChords){
     const { html, targetKey } = renderSheet(song);
-    body = `
+    body += `
      <div class="controls">
+       <span class="seclabel">txt &amp; chrds</span>
        <div class="ctl"><span class="lbl">Tono</span>
          <button class="btn sq small" data-tr="-1">–</button>
          <span class="val keytag">${targetKey || (t>0?'+'+t:t)}</span>
          <button class="btn sq small" data-tr="1">+</button>
        </div>
-       <div class="ctl"><span class="lbl">Capo</span>
-         <button class="btn sq small" data-capo="-1">–</button>
-         <span class="val">${capo}</span>
-         <button class="btn sq small" data-capo="1">+</button>
-       </div>
        <button class="btn small" data-reset="1">Reset</button>
-       <div class="spacer" style="flex:1"></div>
-       <button class="btn small" data-toggle-chords="1" aria-pressed="${state.prefs.chordsVisible}">${state.prefs.chordsVisible?'Accordi: ON':'Accordi: OFF'}</button>
      </div>
-     <div class="sheet ${state.prefs.chordsVisible?'':'chords-hidden'}">${html}</div>`;
-  } else {
-    body = mediaHtml(view.media);
+     <div class="sheet">${html}</div>`;
+  }
+  for (const m of (song.media || [])){
+    const lab = m.role || m.name || (m.kind === 'pdf' ? 'Spartito PDF' : 'Spartito');
+    body += `<div class="mediablock"><div class="seclabel alt">${esc(lab)}</div>${mediaHtml(m)}</div>`;
   }
   $app.innerHTML = topbar(
     state.songFrom
-      ? `<button class="btn ghost sq" data-backset="1">‹</button>`
-      : `<button class="btn ghost sq" data-go="library">‹</button>`,
-    `<button class="btn ghost sq" data-edit="1" title="Modifica">✏️</button>
+      ? `<button class="btn ghost backbtn" data-backset="1">‹ <span>back</span></button>`
+      : `<button class="btn ghost backbtn" data-go="library">‹ <span>back</span></button>`,
+    `<button class="btn ghost editbtn" data-edit="1" title="Modifica">✏️ <span>edit</span></button>
      <button class="btn primary small" data-perform="1">▶ FULLpage</button>`) +
    `<div class="content">
      <div class="songhead">
@@ -441,7 +442,6 @@ function renderSong(){
        <button class="btn small ghost" data-share="1">⤴ Condividi</button>
        <button class="btn small ghost" data-addscore="1">＋ Aggiungi il mio spartito</button>
      </div>
-     ${viewChips(song)}
      ${body}
    </div>`;
   // Alla PRIMA apertura parti dalla prima riga (non dall'ultima posizione di
@@ -458,20 +458,15 @@ function renderSong(){
   $app.querySelector('[data-perform]').onclick = () => startPerform([song], 0);
   $app.querySelector('[data-share]').onclick = () => shareSongMenu(song);
   $app.querySelector('[data-addscore]').onclick = () => { _pendingScoreSong = song; document.getElementById('scoreFile').click(); };
-  enablePinchZoom($app.querySelector('.sheet'));   // pinch-to-zoom sul testo
+  const sheetEl = $app.querySelector('.sheet');
+  if (sheetEl) enablePinchZoom(sheetEl);            // pinch-to-zoom sul testo
   hydratePdfs($app);                                // disegna eventuali spartiti PDF
-  $app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.songViewKey = b.dataset.view; render(); });
-  if (isChords){
+  if (hasChords){
     $app.querySelector('[data-tr="-1"]').onclick = () => adjust('transpose', -1);
     $app.querySelector('[data-tr="1"]').onclick = () => adjust('transpose', 1);
-    $app.querySelector('[data-capo="-1"]').onclick = () => adjust('capo', -1);
-    $app.querySelector('[data-capo="1"]').onclick = () => adjust('capo', 1);
     $app.querySelector('[data-reset]').onclick = async () => {
-      song.transpose = 0; song.capo = 0; await db.putSong(song); render();
+      song.transpose = 0; await db.putSong(song); render();
       try { sync.pushSongNow(song); } catch(e){}
-    };
-    $app.querySelector('[data-toggle-chords]').onclick = () => {
-      state.prefs.chordsVisible = !state.prefs.chordsVisible; savePrefs(); render();
     };
   }
   if (song.bpm){
@@ -969,7 +964,7 @@ function performKey(e){
 function renderSettings(){
   const p = state.prefs;
   $app.innerHTML = topbar(
-    `<button class="btn ghost sq" data-go="library">‹</button> Impostazioni`) +
+    `<button class="btn ghost sq" data-go="library">‹</button> Impostazioni <span class="verbadge">${APP_VERSION}</span>`) +
    `<div class="content">
      <label class="field"><span>Il mio ruolo (cosa aprire di default)</span>
        <div class="seg" id="role">
@@ -1611,6 +1606,7 @@ async function init(){
   try {
     state.prefs = await db.getPref('prefs', state.prefs) || state.prefs;
   } catch(e){ /* usa default */ }
+  state.prefs.chordsVisible = true;   // accordi sempre visibili (niente più toggle)
   applyPrefs();
   await seedIfEmpty();
   await refreshData();

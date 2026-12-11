@@ -112,6 +112,31 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .ctl .val{ min-width:34px; text-align:center; font-weight:800; font-variant-numeric:tabular-nums; }
 .keytag{ font-weight:800; color:var(--accent); }
 
+/* Etichetta rossa di sezione, es. "txt & chrds" (punto estetico) */
+.seclabel{
+  display:inline-block; background:var(--accent); color:var(--accent-text);
+  font-weight:800; font-size:12px; letter-spacing:.02em; text-transform:uppercase;
+  padding:5px 11px; border-radius:999px; white-space:nowrap;
+}
+.seclabel.alt{
+  background:var(--surface-2); color:var(--muted); border:1px solid var(--border);
+  display:block; width:max-content; margin:20px 0 8px; text-transform:none;
+}
+.mediablock{ margin-top:4px; }
+
+/* Pulsanti "back" ed "edit" con etichetta (più visibili) */
+.btn.backbtn, .btn.editbtn{ padding:8px 13px; min-height:42px; font-weight:700; gap:5px; }
+.btn.backbtn{ font-size:20px; }
+.btn.backbtn span, .btn.editbtn span{ font-size:13px; font-weight:700; }
+.btn.editbtn{ font-size:16px; }
+
+/* Numero di versione build nelle Impostazioni */
+.verbadge{
+  font-size:12px; font-weight:700; color:var(--muted);
+  background:var(--surface-2); border:1px solid var(--border);
+  border-radius:999px; padding:2px 9px; margin-left:8px;
+}
+
 .sheet{ padding-bottom:30vh; touch-action:pan-y; }  /* pan verticale al browser, pinch a noi */
 .section{ margin:0 0 18px; }
 .section .sec-label{
