@@ -524,6 +524,12 @@ function bindMediaRows(){
     render();
   });
 }
+// Se la sincronizzazione è attiva, sei online e sei editor, carica subito le modifiche.
+function maybeSync(){
+  try { const st = sync.syncState(); if (st.enabled && st.online && st.role === 'editor') sync.syncNow(); }
+  catch(e){ /* non bloccante */ }
+}
+
 async function saveEditor(){
   const s = state.editing;
   const body = document.getElementById('e-body').value;
@@ -539,6 +545,7 @@ async function saveEditor(){
   await db.putSong(s);
   await refreshData();
   openSong(s.id);
+  maybeSync();
   toast('Salvato');
 }
 
@@ -1087,7 +1094,8 @@ function setupScoreImport(){
     await db.putSong(song);
     await refreshData();
     openSong(song.id);
-    toast('Spartito aggiunto al brano');
+    maybeSync();
+    toast(navigator.onLine ? 'Spartito aggiunto — lo sto caricando online…' : 'Spartito aggiunto (si caricherà al ritorno online)');
   };
 }
 
