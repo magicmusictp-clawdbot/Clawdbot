@@ -107,6 +107,7 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0 18px;
   background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:10px;
 }
+.controls .resetbtn{ margin-left:auto; }   /* Reset al margine destro, 🔔 band a sinistra */
 .ctl{ display:flex; align-items:center; gap:4px; }
 .ctl .lbl{ font-size:12px; color:var(--muted); font-weight:700; margin-right:4px; }
 .ctl .val{ min-width:34px; text-align:center; font-weight:800; font-variant-numeric:tabular-nums; }

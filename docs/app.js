@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v28';
+const APP_VERSION = 'v29';
 
 const state = {
   view: 'library',
@@ -443,34 +443,39 @@ function renderSong(){
   // Mostra SEMPRE tutto: testo&accordi (se presenti) e, sotto, ogni spartito.
   // Niente selettore di vista: è ridondante.
   const hasChords = hasChordContent(song) || !(song.media && song.media.length);
+  const S = sync.syncState();
+  const canLive = S.online && S.signedIn && (S.role === 'editor' || S.role === 'viewer');
+  const bandHtml = canLive
+    ? `<button class="btn small bandbtn" data-band="1" title="Notifica questo brano alla band">🔔 band</button>`
+    : '';
   let body = '';
   if (hasChords){
     const { html, targetKey } = renderSheet(song);
     body += `
      <div class="controls">
+       ${bandHtml}
        <span class="seclabel">txt &amp; chrds</span>
        <div class="ctl"><span class="lbl">Tono</span>
          <button class="btn sq small" data-tr="-1">–</button>
          <span class="val keytag">${targetKey || (t>0?'+'+t:t)}</span>
          <button class="btn sq small" data-tr="1">+</button>
        </div>
-       <button class="btn small" data-reset="1">Reset</button>
+       <button class="btn small resetbtn" data-reset="1">Reset</button>
      </div>
      <div class="sheet">${html}</div>`;
+  } else if (bandHtml){
+    body += `<div class="controls controls-bandonly">${bandHtml}</div>`;
   }
   for (const m of (song.media || [])){
     const lab = m.role || m.name || (m.kind === 'pdf' ? 'Spartito PDF' : 'Spartito');
     body += `<div class="mediablock"><div class="seclabel alt">${esc(lab)}</div>${mediaHtml(m)}</div>`;
   }
   const backSvg = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 3.5 L2.5 12 L11 20.5 V15.2 H21 V8.8 H11 Z"/></svg>`;
-  const S = sync.syncState();
-  const canLive = S.online && S.signedIn && (S.role === 'editor' || S.role === 'viewer');
   $app.innerHTML = topbar(
     state.songFrom
       ? `<button class="btn ghost backbtn" data-backset="1" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`
       : `<button class="btn ghost backbtn" data-go="library" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`,
-    `${canLive ? `<button class="btn small bandbtn" data-band="1" title="Notifica questo brano alla band">🔔 band</button>` : ''}
-     <button class="btn ghost editbtn" data-edit="1" title="Modifica">✏️ <span>edit</span></button>
+    `<button class="btn ghost editbtn" data-edit="1" title="Modifica">✏️ <span>edit</span></button>
      <button class="btn primary small" data-perform="1">▶ FULLpage</button>`) +
    `<div class="content">
      <div class="songhead">
