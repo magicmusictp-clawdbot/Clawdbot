@@ -1,7 +1,7 @@
 /* =========================================================================
    app.js — OFFsong: libreria accordi, repertori, modalità palco. Offline.
    ========================================================================= */
-import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong, importText } from './chordpro.js';
+import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong, importText, toAnglo, italianChordToAnglo } from './chordpro.js';
 import * as db from './db.js';
 import qrcode from './vendor/qrcode.js';
 import * as sync from './sync.js';
@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v34';
+const APP_VERSION = 'v35';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -786,12 +786,13 @@ function maybeSync(){
 
 async function saveEditor(){
   const s = state.editing;
-  const body = document.getElementById('e-body').value;
+  const body = toAnglo(document.getElementById('e-body').value);   // Do Re Mi -> C D E (solo accordi)
   const parsed = parseSong(body);
   s.body = body;
   s.title = (document.getElementById('e-title').value.trim() || parsed.meta.title || 'Senza titolo').toUpperCase();
   s.artist = document.getElementById('e-artist').value.trim() || parsed.meta.artist || '';
-  s.key = document.getElementById('e-key').value.trim() || parsed.meta.key || '';
+  const rawKey = document.getElementById('e-key').value.trim() || parsed.meta.key || '';
+  s.key = italianChordToAnglo(rawKey) || rawKey;   // anche la tonalità: Lam -> Am
   s.tags = parseTags(document.getElementById('e-tags').value);
   const bpmv = parseInt(document.getElementById('e-bpm').value, 10);
   s.bpm = (Number.isFinite(bpmv) && bpmv > 0) ? bpmv : (parseInt(parsed.meta.tempo, 10) || null);

@@ -69,10 +69,40 @@ export function transposeKey(key, semis, useFlats=false){
 // --- Riconoscimento accordi (per l'auto-formattazione) --------------------
 const CHORD_RE = /^\(?[A-G](?:#|b)?(?:m|min|maj|M|dim|aug|sus|add|°|ø)?[0-9]?(?:[b#]?(?:5|6|7|9|11|13))*(?:sus[0-9]|add[0-9]+)?(?:\/[A-G](?:#|b)?)?\)?$/;
 
+// --- Notazione ITALIANA (Do Re Mi Fa Sol La Si) ----------------------------
+// Alcuni usano il sistema latino. Riconosciamo questi accordi e li convertiamo
+// in anglosassone (A..G) PRIMA del salvataggio, così il motore di
+// trasposizione (che lavora in A..G) funziona sempre.
+const IT2EN = { do:'C', re:'D', mi:'E', fa:'F', sol:'G', la:'A', si:'B' };
+const IT_ROOT = '(?:do|re|mi|fa|sol|la|si)';
+// Stessa struttura di CHORD_RE ma con radici italiane (anche nel basso dopo /).
+const CHORD_RE_IT = new RegExp(
+  '^' + IT_ROOT + '(?:#|b)?(?:m|min|maj|M|dim|aug|sus|add|°|ø)?[0-9]?' +
+  '(?:[b#]?(?:5|6|7|9|11|13))*(?:sus[0-9]|add[0-9]+)?' +
+  '(?:\\/' + IT_ROOT + '(?:#|b)?)?$', 'i');
+
+/** Se `tok` è un accordo in notazione italiana, lo converte in A..G; altrimenti null. */
+export function italianChordToAnglo(tok){
+  if (!tok || !CHORD_RE_IT.test(tok.trim())) return null;
+  // Converte la radice (e l'eventuale basso dopo '/'), lasciando la qualità.
+  return tok.trim().replace(
+    new RegExp('(^|\\/)(' + IT_ROOT + ')(#|b)?', 'gi'),
+    (_m, pre, root, acc) => pre + IT2EN[root.toLowerCase()] + (acc || '')
+  );
+}
+
+/** Converte in anglosassone SOLO gli accordi tra [ ... ] (mai il testo). */
+export function toAnglo(text){
+  return (text || '').replace(/\[([^\]]*)\]/g, (full, inner) => {
+    const a = italianChordToAnglo(inner);
+    return a ? '[' + a + ']' : full;
+  });
+}
+
 export function isChordToken(token){
   if (!token) return false;
   if (token === 'N.C.' || token === 'NC' || token === '%' || token === '|' || token === '-') return true;
-  return CHORD_RE.test(token);
+  return CHORD_RE.test(token) || CHORD_RE_IT.test(token);
 }
 
 export function isChordLine(line){
@@ -230,7 +260,7 @@ export function importText(text){
     }
     out.push(line);
   }
-  return out.join('\n');
+  return toAnglo(out.join('\n'));   // Do Re Mi -> C D E (solo negli accordi [ ])
 }
 
 // --- Parsing ChordPro -> struttura ----------------------------------------

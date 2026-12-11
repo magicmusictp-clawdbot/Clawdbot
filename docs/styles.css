@@ -163,7 +163,11 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   font-size:var(--chord-size); font-weight:var(--chord-weight); color:var(--chord);
   line-height:1.1; height:1.25em; white-space:pre;
 }
-.pair .lyric{ font-size:var(--lyric-size); line-height:1.25; white-space:pre; }
+/* Il testo (con o SENZA accordo sopra) ha sempre la stessa dimensione.
+   Prima solo '.pair .lyric' era dimensionato: i righi di solo testo (senza
+   accordo) restavano alla dimensione di default → apparivano diversi. */
+.lyric{ font-size:var(--lyric-size); line-height:1.25; }
+.pair .lyric{ white-space:pre; }
 .chords-hidden .pair .chord{ display:none; }
 /* Riga di soli accordi (intro/stacchi): stesso identico stile degli accordi
    sopra il testo (stesso font, dimensione, peso e colore). Gli spazi sono
