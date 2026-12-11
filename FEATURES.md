@@ -64,17 +64,41 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
    - ✅ chi apre il link per la prima volta vede la richiesta *"Sei cantante o musicista?"* (punto 2) e il brano si **fonde** senza duplicare
    - gli **spartiti PDF** non entrano nel QR (troppo grandi): per quelli si usa *Condividi → File (AirDrop)*
 
-## Fase 3 — DA FARE (band, console & AI)
-8. **Modalità band** — "apri lo stesso brano su tutti, ciascuno nel suo formato".
-   Trasporto da decidere tra:
-   - QR / codice brano (manuale, gratis, offline)
-   - Hub sul MacBook (automatico; Mac in rete + setup)
-   - App nativa iOS (popup automatico perfetto; ~90€/anno)
-   > Nota tecnica: su iOS le app **web** non possono fare notifiche push offline né
-   > rete peer-to-peer; per il popup automatico servirebbe l'hub sul Mac o l'app nativa.
-9. **Console/sync** Mac ↔ iPad (far comparire le modifiche senza passare un file)
-10. **Suggerimenti AI** per ampliare il repertorio
-11. **Incolla da URL** (lo scraping automatico di siti terzi è escluso: fragile e spesso vietato)
+## Fase 3 — FATTA ✅ (band, console & palco)
+8. ✅ **Modalità band — "🔔 Notifica alla band"** — un membro apre un brano e tocca la
+   **campanella 🔔** (in fondo alla riga comandi, tutta a destra; *Reset* resta vicino al “＋”).
+   Tutti gli altri ricevono un **popup persistente** che possono annullare con ✕ oppure aprire,
+   e il brano si apre **nella loro vista di ruolo** (cantante → testo&accordi, musicista → spartito).
+   Due trasporti, automatici:
+   - **Online** (internet + login): via **Firebase** (`/live`).
+   - **Offline, in modalità palco:** via il **“cervello”** sulla rete locale (realtime, SSE).
+   > Nota tecnica confermata: su iOS le web app **non** possono fare notifiche push offline né
+   > rete peer-to-peer tra iPad. Soluzione adottata → il **cervello**: un telefono **Android**
+   > (o un PC) sulla stessa rete del mixer che serve l'app via `http://…:8080` e rimbalza le
+   > notifiche. Niente hub Mac, niente app nativa, niente abbonamento.
+8b. ✅ **Il “cervello” di palco** (`brain/server.js`, Node senza dipendenze) — serve l'app in
+   locale, rimbalza le 🔔, distribuisce la **libreria** (pagina `/admin`) e inoltra
+   **immagini/screenshot** a tutti (pulsante 📷, a schermo intero su ogni iPad: si seguono e si
+   improvvisa al volo). Avvio con **un comando** (`cervello`) su Termux. Rete consigliata:
+   **router (anche offline) + Ui24R via cavo Ethernet + iPad/cervello sul Wi-Fi del router**.
+   Setup completo in `brain/README.md`; panoramica in `GUIDA.md`.
+9. ✅ **Console/sync** — le modifiche compaiono **senza passare un file**: sync **cloud
+   incrementale** via Firebase (qualunque dispositivo, non solo il Mac), invito-only
+   (`/editors`, `/members`, admin per email). Dettagli in `firebase/SETUP.md`.
+11. ✅ **Incolla da sito** (jam) — copia da Ultimate Guitar & simili + **“ottimizza accordi”**
+   (pulizia e conversione in ChordPro). Lo **scraping automatico** di siti terzi resta escluso
+   (fragile e spesso vietato): si usa copia→incolla.
+
+### Extra aggiunti in Fase 3
+- ✅ **Scalette vs Repertori** separati: i **Repertori** restano in ordine alfabetico senza ▲▼;
+  le **Scalette** tengono l'ordine di esecuzione (▲▼) e si eseguono con **scorrimento continuo**
+  tra i brani (▶ Esegui scaletta), senza uscire/rientrare da ogni brano.
+- ✅ **Titoli sempre MAIUSCOLO** (migrazione una tantum + forzatura nell'editor).
+- ✅ **Accordi italiani → anglosassoni** al salvataggio (`Do Re Mi` → `A B C`), senza toccare il testo.
+- ✅ **Ricerca per iniziale**: 1 sola lettera = iniziale del titolo (escluso l'articolo); da 2 lettere, ricerca normale.
+
+## Fase 4 — DA FARE (opzionale)
+10. **Suggerimenti AI** per ampliare il repertorio (non ancora realizzato).
 
 ## Escluse per ora (si possono aggiungere dopo)
 Metronomo, tracce audio/backing, layout a 2 colonne, diagrammi accordi,
