@@ -1,0 +1,168 @@
+# OFFsong — Guida completa
+
+App **gratuita** e **offline** per gestire testi/accordi, repertori e scalette dal vivo:
+alternativa leggera a OnSong, senza abbonamento. È una **PWA** (si installa su iPad e si usa
+dal browser su Mac/PC) con sincronizzazione **online opzionale** e una **modalità palco**
+che funziona senza internet.
+
+- **Online (installazione / aggiornamenti):** `https://offsongapp.pages.dev`
+  (Cloudflare Pages, si aggiorna da solo dal branch di sviluppo)
+- **Sync online (invito):** Firebase, progetto `offsong-9afbc` (Firestore + Auth)
+- **Admin:** `magicmusictp@gmail.com`
+- **Versione app:** indicata accanto a “Impostazioni” (es. `v36`). Ad ogni rilascio si
+  allineano `APP_VERSION` (in `docs/app.js`) e `CACHE` (in `docs/sw.js`).
+
+---
+
+## 1. Ruoli: Cantante / Musicista
+Ogni dispositivo ha **“Il mio ruolo”**. Aprendo un brano mostra automaticamente la **tua** vista:
+- **Cantante →** testo & accordi (in alto)
+- **Musicista →** primo spartito/allegato (PDF o immagine)
+
+Alla prima apertura di un **link/QR** condiviso l'app chiede *“Sei cantante o musicista?”*
+(poi modificabile in Impostazioni). È la base della “modalità band”.
+
+## 2. Il brano (multi-parte)
+Un brano è un contenitore con:
+- metadati: **titolo** (sempre MAIUSCOLO), artista, tonalità, capo, **BPM**, **tag**
+- una o più **parti**, ciascuna con un **ruolo/strumento** e un tipo:
+  testo **ChordPro**, **PDF** o **immagine**
+
+**Titoli sempre maiuscoli:** i titoli esistenti sono stati convertiti una volta sola e la
+casella del titolo nell'editor forza il MAIUSCOLO durante la digitazione.
+
+## 3. Libreria e ricerca
+- Ordinamento A→Z / artista / recenti; filtri per **tag**.
+- **Ricerca intelligente:**
+  - **1 sola lettera = iniziale** → mostra tutti i brani la cui **prima lettera del titolo**
+    corrisponde, **escludendo l'articolo** (il/lo/la/i/gli/le/un/uno/una/l'/un').
+    Es.: `F` elenca tutti i titoli che iniziano per F.
+  - **da 2 lettere in poi** → ricerca normale nel testo.
+
+## 4. Accordi, trasposizione, tempo
+- Accordi **ChordPro** allineati alle sillabe; righi solo-accordi (intro) resi come gli accordi inline.
+- **Trasposizione** (+/- semitoni) e **Capo**, con la tonalità mostrata.
+- **Pulsazione del tempo:** all'apertura un tondino batte il **BPM** per ~15s (parte a tempo
+  anche un sostituto). Campo BPM per brano; tocca per ripetere.
+- **Pinch-to-zoom** a due dita per la dimensione del testo (anche gesto nativo iOS).
+
+## 5. Importare un brano
+- **Da OnSong (ChordPro):** riconosce sezioni (Intro/Verse/Chorus…), artista da `{subtitle}`,
+  accordi strumentali, tonalità. Importa anche **più file** insieme (Impostazioni → Importa file).
+- **Da siti di accordi (es. Ultimate Guitar):** copia il testo, incollalo nell'editor e usa
+  **“ottimizza accordi”** → pulisce e converte “accordi sopra il testo” in ChordPro.
+- **Accordi italiani → anglosassoni:** se scrivi `Do Re Mi…`, al salvataggio vengono convertiti
+  in `A B C…`. La conversione tocca **solo** gli accordi, **mai** le parole del testo
+  (es. “la mia casa” resta testo).
+- **Link / QR:** dal brano *Condividi → QR* (solo testo/accordi) o *Copia link* `#song=`.
+  Chi apre il link si vede chiedere il ruolo e il brano si **fonde** senza duplicare.
+  Gli **spartiti PDF** non entrano nel QR (troppo grandi): per quelli *Condividi → File (AirDrop)*.
+
+## 6. Repertori e Scalette (sono due cose diverse)
+- **Repertori** 📚 — raccolte di brani tenute **in ordine alfabetico**, **senza** frecce ▲▼
+  (solo i tag, come la lista brani normale). Servono a organizzare, non a scalettare.
+- **Scalette** 🎼 — l'**ordine di esecuzione** della serata: riordini con ▲▼ e premi
+  **▶ Esegui scaletta**. In esecuzione scorri **di continuo** attraverso tutti i brani,
+  uno dopo l'altro, **senza uscire e rientrare** da ogni brano.
+
+## 7. 🔔 Notifica alla band (la funzione chiave)
+Un membro apre un brano e tocca la **campanella 🔔** (in fondo alla riga dei comandi, **tutta a destra**;
+*Reset* resta vicino al “＋”). Tutti gli altri ricevono un **popup persistente** che possono:
+- **annullare con ✕**, oppure
+- **aprire il brano** — ma **nella loro vista di ruolo** (cantante → testo&accordi,
+  musicista → primo spartito).
+
+Due trasporti, automatici a seconda di dove sei:
+- **Online** (connessi a internet, loggati): via **Firebase** (`/live`).
+- **Offline, in modalità palco:** via il **“cervello”** sulla rete locale (realtime, SSE).
+
+## 8. Modalità palco — “il cervello” (offline, senza internet)
+Una PWA su iPad **non** può mandare notifiche offline da iPad a iPad (limiti di iOS). La soluzione
+è un piccolo **relay** sulla rete locale — il **cervello** — un **telefono Android** (o un PC)
+collegato alla **stessa rete del mixer**. Il cervello:
+1. **serve l'app** in locale → gli iPad aprono `http://<ip-del-cervello>:8080`;
+2. **rimbalza le notifiche 🔔** tra i dispositivi, in tempo reale;
+3. **distribuisce la libreria** (caricata dall'admin su `/admin`);
+4. **inoltra immagini/screenshot** a tutti (vedi §9).
+
+L'app capisce da sola di essere “in modalità palco” quando è aperta via `http://…` (non `localhost`):
+in quel caso usa il cervello e **non** Firebase.
+
+### Rete consigliata (a prova di isolamento)
+Il mixer **Soundcraft Ui24R** ha una porta **Ethernet**: non ci si fida del suo access point interno
+(l'isolamento tra client non è documentato). Topologia scelta:
+
+```
+Router (es. Vodafone RHG3006, anche OFFLINE)  ──Wi-Fi──  iPad + cervello
+        │
+        └── cavo Ethernet ──  Soundcraft Ui24R  (porta "ETHERNET", non "ETHERNET 2")
+```
+
+Tutti sul **Wi-Fi del router** (non sulla rete “guest”). Il mixer **via cavo** è più affidabile
+del suo Wi-Fi. Non serve alcuna connessione a internet.
+
+### Avvio sul telefono Android (Termux) — una volta
+1. Installa **Termux** (da F-Droid).
+2. In Termux:
+   ```
+   pkg install -y nodejs git
+   git clone --depth 1 -b claude/onsong-lightweight-alternative-gj4xme https://github.com/magicmusictp-clawdbot/Clawdbot
+   cd Clawdbot/brain
+   ```
+3. Avvio con **un solo comando** (alias già pronti nel `brain/README.md`): `cervello`
+   (tiene sveglio il telefono e avvia il server). Per aggiornare l'app quando **c'è** internet: `aggiorna`.
+
+Dettagli completi in **`brain/README.md`**. All'avvio il cervello stampa gli indirizzi da aprire
+sugli iPad e il link `/admin` per caricare la libreria (file di backup `.offsong.json`).
+
+## 9. 📷 Immagine/screenshot a tutta la band (solo modalità palco)
+In modalità palco appare in basso a destra un pulsante **📷**. Chi guida tocca, sceglie
+**Scatta foto** o **Libreria foto** (dove stanno anche gli screenshot iOS), e l'immagine compare
+**a schermo intero su tutti gli iPad** — per seguire e improvvisare al volo. Si chiude con **✕**.
+L'app rimpicciolisce la foto prima di inviarla (velocissimo sulla LAN). Il cervello tiene solo le
+ultime immagini in memoria: **niente** finisce su disco o nel database. Fuori dalla modalità palco
+il pulsante non compare (per non consumare quota Firebase con le immagini).
+
+## 10. Come le modifiche arrivano al database (sync online)
+- Il salvataggio è sempre **prima in locale** (IndexedDB): funzioni anche offline.
+- Quando sei **online e loggato come editor**, la modifica viene **sincronizzata** su Firebase.
+  Il sync è **incrementale** (manda solo ciò che è cambiato) per restare nella quota gratuita.
+- **Invito:** solo gli indirizzi presenti in `/editors` (possono scrivere) e `/members` (leggono)
+  accedono; l'admin è per email. Vedi **`firebase/SETUP.md`** e `firebase/firestore.rules`.
+- **Quota Firebase esaurita (piano gratuito):** le modifiche restano salve in locale e si caricano
+  più tardi; la quota si azzera **verso mezzanotte Pacific** (≈ le 9:00 in Italia). Un banner rosso
+  in console Firebase segnala il superamento.
+- **Serata con SIM (scenario):** se ti colleghi temporaneamente a internet (iPad con SIM), ti rilogghi
+  e aggiungi un brano **nell'app normale (online)**, quello **viene sincronizzato** e **resta** nel
+  database. Attenzione: i brani aggiunti dentro la **modalità palco** (via cervello) **non** vanno al
+  database — quella è una copia locale per la serata. Per renderli permanenti, inseriscili nell'app
+  online.
+
+> ⚠️ Dopo aver modificato `firebase/firestore.rules` vanno **ripubblicate** dalla Console Firebase.
+
+---
+
+## Struttura del progetto
+```
+docs/                 ← l'app (servita statica, niente build)
+  index.html, app.js, chordpro.js, styles.css, sw.js, manifest…
+  library.json        ← contenuti utente a runtime (NON versionato)
+brain/                ← il "cervello" di palco
+  server.js           ← relay Node senza dipendenze (app + 🔔 + immagini + /admin)
+  cervello.sh         ← avvio con un comando
+  README.md           ← setup rete + Termux
+  www/library.json    ← libreria servita dal cervello (NON versionato)
+firebase/
+  firestore.rules     ← regole di accesso (invito)
+  SETUP.md            ← come configurare Firebase
+GUIDA.md              ← questo documento
+FEATURES.md           ← specifica funzionale storica (fasi 1–3)
+README.md             ← panoramica breve
+```
+
+## Note per lo sviluppo
+- **Branch di sviluppo:** `claude/onsong-lightweight-alternative-gj4xme` (push solo qui).
+- **Versioni:** ad ogni rilascio bumpa insieme `APP_VERSION` (`docs/app.js`) e `CACHE` (`docs/sw.js`).
+- Il **service worker** è cache-first con aggiornamento in background; `/live/` e `library.json`
+  sono **sempre** presi dalla rete (mai dalla cache).
+- Niente passo di build: vanilla JS a moduli ES.
