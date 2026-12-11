@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v25';
+const APP_VERSION = 'v26';
 
 const state = {
   view: 'library',
@@ -426,10 +426,11 @@ function renderSong(){
     const lab = m.role || m.name || (m.kind === 'pdf' ? 'Spartito PDF' : 'Spartito');
     body += `<div class="mediablock"><div class="seclabel alt">${esc(lab)}</div>${mediaHtml(m)}</div>`;
   }
+  const backSvg = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 3.5 L2.5 12 L11 20.5 V15.2 H21 V8.8 H11 Z"/></svg>`;
   $app.innerHTML = topbar(
     state.songFrom
-      ? `<button class="btn ghost backbtn" data-backset="1">‹ <span>back</span></button>`
-      : `<button class="btn ghost backbtn" data-go="library">‹ <span>back</span></button>`,
+      ? `<button class="btn ghost backbtn" data-backset="1" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`
+      : `<button class="btn ghost backbtn" data-go="library" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`,
     `<button class="btn ghost editbtn" data-edit="1" title="Modifica">✏️ <span>edit</span></button>
      <button class="btn primary small" data-perform="1">▶ FULLpage</button>`) +
    `<div class="content">

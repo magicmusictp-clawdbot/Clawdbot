@@ -124,11 +124,17 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 }
 .mediablock{ margin-top:4px; }
 
-/* Pulsanti "back" ed "edit" con etichetta (più visibili) */
-.btn.backbtn, .btn.editbtn{ padding:8px 13px; min-height:42px; font-weight:700; gap:5px; }
-.btn.backbtn{ font-size:20px; }
-.btn.backbtn span, .btn.editbtn span{ font-size:13px; font-weight:700; }
-.btn.editbtn{ font-size:16px; }
+/* Pulsante "edit" (matita + scritta) */
+.btn.editbtn{ padding:8px 13px; min-height:42px; font-weight:700; gap:5px; font-size:16px; }
+.btn.editbtn span{ font-size:13px; font-weight:700; }
+
+/* Pulsante "back": freccia piena grande ~8mm di lato (unità fisica mm) */
+.btn.backbtn{
+  display:inline-flex; flex-direction:column; align-items:center; gap:1px;
+  padding:3px 6px; min-height:auto; line-height:1;
+}
+.btn.backbtn svg{ width:8mm; height:8mm; display:block; }
+.btn.backbtn .blab{ font-size:11px; font-weight:800; }
 
 /* Numero di versione build nelle Impostazioni */
 .verbadge{
