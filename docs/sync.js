@@ -331,17 +331,19 @@ export async function deleteSetlistShared(shareId, name){
   if (!isAdminUser(authInst.currentUser)) throw new Error('Solo l’admin può eliminare dall’archivio condiviso.');
   const ids = new Set();
   if (shareId){
+    // Precisione: elimina SOLO questo documento, non gli altri con lo stesso nome.
     await fs.setDoc(fs.doc(dbInst, 'setlists', shareId), { deleted: true, name: name || '', updatedAt: fs.serverTimestamp() }, { merge: true });
     ids.add(shareId);
-  }
-  // Documenti vecchi (senza shareId) con lo stesso nome: tombstone anche loro.
-  const nm = (name || '').trim().toLowerCase();
-  if (nm){
-    const snap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
-    for (const d of snap.docs){
-      if (d.id !== shareId && ((d.data().name || '').trim().toLowerCase()) === nm){
-        await fs.setDoc(fs.doc(dbInst, 'setlists', d.id), { deleted: true, name: d.data().name || '', updatedAt: fs.serverTimestamp() }, { merge: true });
-        ids.add(d.id);
+  } else {
+    // Fallback per i vecchi documenti senza shareId: match per nome.
+    const nm = (name || '').trim().toLowerCase();
+    if (nm){
+      const snap = await fs.getDocs(fs.collection(dbInst, 'setlists'));
+      for (const d of snap.docs){
+        if (((d.data().name || '').trim().toLowerCase()) === nm){
+          await fs.setDoc(fs.doc(dbInst, 'setlists', d.id), { deleted: true, name: d.data().name || '', updatedAt: fs.serverTimestamp() }, { merge: true });
+          ids.add(d.id);
+        }
       }
     }
   }

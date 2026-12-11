@@ -673,7 +673,6 @@ function renderSetlists(){
     const name = prompt('Nome del repertorio:', 'Serata ' + new Date().toLocaleDateString('it-IT'));
     if (!name) return;
     const sl = await db.putSetlist({ name, songIds: [] });
-    try { if (sync.syncState().isAdmin) await sync.clearSetlistTombstones(name); } catch(e){}
     await refreshData(); state.setlistId = sl.id; state.view = 'setlist'; render();
   };
   $app.querySelector('[data-impsl]').onclick = () => importSetlistSheet();
@@ -749,7 +748,6 @@ function importSetlistSheet(){
     msg.style.color = 'var(--muted)'; msg.textContent = 'Abbino i brani…';
     try {
       const r = await importSetlistFromTitles(name, titles);
-      try { if (sync.syncState().isAdmin) await sync.clearSetlistTombstones(name); } catch(e){}
       await refreshData();
       ov.remove();
       let txt = `Repertorio «${name}» creato: ${r.matched} brani abbinati.`;
@@ -1334,10 +1332,14 @@ function renderAdminBox(box, st){
       <div class="sep"></div>
       <h3 style="font-size:15px">Repertori sul cloud</h3>
       <p class="hint">Elimina i repertori condivisi (es. quelli vuoti rimasti). Sparisce per tutti al prossimo sync.</p>
-      <div class="row"><button class="btn" id="adm-sl-refresh">↻ Aggiorna repertori cloud</button></div>
+      <div class="row">
+        <button class="btn" id="adm-sl-refresh">↻ Aggiorna repertori cloud</button>
+        <button class="btn ghost danger" id="adm-sl-empty">🧹 Elimina tutti i vuoti (0 brani)</button>
+      </div>
       <div id="adm-setlists"><p class="hint">—</p></div>`;
     box.querySelector('#adm-refresh').onclick = () => loadAdminLists(box);
     box.querySelector('#adm-sl-refresh').onclick = () => loadCloudSetlists(box);
+    box.querySelector('#adm-sl-empty').onclick = () => deleteEmptyCloudSetlists(box);
     const addv = box.querySelector('#adm-add-v');
     const adde = box.querySelector('#adm-add-e');
     const doAdd = async (role) => {
@@ -1449,13 +1451,32 @@ async function loadCloudSetlists(box){
         if (!confirm('Eliminare il repertorio «' + name + '» per TUTTI (anche in locale, al prossimo sync)?')) return;
         try {
           await sync.deleteSetlistShared(id, name);
-          // rimuovi anche eventuale copia locale con quello shareId o nome
-          for (const s of state.setlists){ if (s.shareId === id || (s.name||'').toLowerCase().trim() === name.toLowerCase().trim()) await db.deleteSetlist(s.id); }
+          // rimuovi solo la copia locale con QUESTO shareId (non gli omonimi)
+          for (const s of state.setlists){ if (s.shareId === id) await db.deleteSetlist(s.id); }
           await refreshData(); loadCloudSetlists(box);
         } catch(e){ alert('Errore: ' + (e.message||e.code)); }
       };
     });
   } catch(e){ el.innerHTML = `<p class="hint" style="color:var(--danger)">Impossibile leggere i repertori: ${esc(e.message||e.code)}</p>`; }
+}
+
+async function deleteEmptyCloudSetlists(box){
+  const btn = box.querySelector('#adm-sl-empty');
+  try {
+    const list = await sync.listCloudSetlists();
+    const empties = list.filter(x => !x.deleted && (x.count || 0) === 0);
+    if (!empties.length){ alert('Nessun repertorio vuoto da eliminare.'); return; }
+    if (!confirm('Eliminare per TUTTI i ' + empties.length + ' repertori vuoti (0 brani)? Quelli con dei brani NON vengono toccati.')) return;
+    if (btn){ btn.disabled = true; btn.textContent = 'Elimino…'; }
+    const ids = empties.map(x => x.id);
+    for (const s of empties){
+      try { await sync.deleteSetlistShared(s.id, s.name); } catch(e){ /* continua */ }
+    }
+    // rimuovi le copie locali con quegli shareId
+    for (const s of state.setlists){ if (ids.includes(s.shareId)) await db.deleteSetlist(s.id); }
+    await refreshData();
+  } catch(e){ alert('Errore: ' + (e.message||e.code)); }
+  finally { if (btn){ btn.disabled = false; btn.textContent = '🧹 Elimina tutti i vuoti (0 brani)'; } loadCloudSetlists(box); }
 }
 
 /* ---- Scelta ruolo alla prima apertura ---- */
