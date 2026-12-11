@@ -1157,11 +1157,12 @@ async function loadAdminLists(box){
       reqs.innerHTML = list.map(r => `
         <div class="admrow" data-id="${esc(r.id)}">
           <div><b>${esc(r.name || '(senza nome)')}</b> · ${esc(r.email)}${r.createdAt ? ` · <span class="hint">${esc(r.createdAt.toLocaleDateString())}</span>` : ''}
-          ${r.note ? `<div class="hint">${esc(r.note)}</div>` : ''}</div>
+          ${r.note ? `<div class="hint">${esc(r.note)}</div>` : ''}
+          <div class="hint" style="margin-top:4px">⏳ In attesa — approva assegnando un ruolo:</div></div>
           <div class="row">
-            <button class="btn small" data-act="v">✓ Viewer</button>
-            <button class="btn small" data-act="e">✓ Editor</button>
-            <button class="btn small ghost danger" data-act="del">Elimina</button>
+            <button class="btn small" data-act="v" title="Approva con accesso in sola lettura">✓ Approva come Viewer</button>
+            <button class="btn small" data-act="e" title="Approva con permesso di modifica">✓ Approva come Editor</button>
+            <button class="btn small ghost danger" data-act="del">Rifiuta</button>
           </div>
         </div>`).join('');
       reqs.querySelectorAll('.admrow').forEach(rowEl => {
@@ -1170,6 +1171,7 @@ async function loadAdminLists(box){
         rowEl.querySelector('[data-act="v"]').onclick = () => approveFlow(box, r.email, 'viewer', id);
         rowEl.querySelector('[data-act="e"]').onclick = () => approveFlow(box, r.email, 'editor', id);
         rowEl.querySelector('[data-act="del"]').onclick = async () => {
+          if (!confirm('Rifiutare ed eliminare questa richiesta di invito?')) return;
           try { await sync.deleteInviteRequest(id); loadAdminLists(box); } catch(e){ alert('Errore: ' + (e.message||e.code)); }
         };
       });
@@ -1184,7 +1186,7 @@ async function loadAdminLists(box){
       else {
         mem.innerHTML = list.map(m => `
           <div class="admrow" data-uid="${esc(m.uid)}">
-            <div>${esc(m.email || '(email non registrata)')} · <b>${esc(m.role)}</b></div>
+            <div>${esc(m.email || '(email non registrata)')} · <b>${m.role==='editor' ? 'Editor (modifica)' : 'Viewer (sola lettura)'}</b></div>
             <div class="row"><button class="btn small ghost danger" data-act="revoke">Rimuovi</button></div>
           </div>`).join('');
         mem.querySelectorAll('.admrow').forEach(rowEl => {
