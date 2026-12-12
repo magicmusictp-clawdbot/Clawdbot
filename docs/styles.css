@@ -338,3 +338,9 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .conflictpre{ white-space:pre-wrap; max-height:40vh; overflow:auto; font-size:14px;
   background:var(--surface-2); padding:8px; border-radius:8px; }
 .pill.pill-warn{ background:#e0a100; color:#000; border-color:transparent; }
+
+/* Pulsanti "📄 spartito": richiamano lo spartito anche in modalità cantante (v39) */
+.btn.scorebtn{ font-weight:700; }
+.mbhead{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:20px 0 8px; }
+.mbhead .seclabel.alt{ margin:0; }
+.btn.viewbtn{ font-weight:700; white-space:nowrap; }

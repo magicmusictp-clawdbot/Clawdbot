@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v38';
+const APP_VERSION = 'v39';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -282,6 +282,16 @@ function defaultViewKey(song){
   // Musicista → spartito; oppure brano senza accordi ma con spartito → spartito
   if (firstScore && (state.prefs.role === 'musicista' || !hasChordContent(song))) return firstScore.id;
   return 'chords';
+}
+/* Vista successiva (testo&accordi -> spartito 1 -> spartito 2 -> ...): per i pulsanti che
+   richiamano lo spartito anche in modalità cantante, in FULLpage e in scaletta. */
+function nextView(song, key){
+  const views = songViews(song);
+  const i = views.findIndex(v => v.key === key);
+  return views.length > 1 ? views[(i + 1) % views.length] : null;
+}
+function viewBtnLabel(v){
+  return v.kind === 'chordpro' ? '♪ txt &amp; chrds' : '📄 ' + esc(v.label);
 }
 function currentView(song){
   const views = songViews(song);
@@ -619,6 +629,9 @@ function renderSong(){
   const hasChords = hasChordContent(song) || !(song.media && song.media.length);
   const S = sync.syncState();
   const canLive = GIG || (S.online && S.signedIn && (S.role === 'editor' || S.role === 'viewer'));
+  const scores = (song.media || []).filter(m => m.kind === 'image' || m.kind === 'pdf');
+  const scoreBtns = scores.map(m =>
+    `<button class="btn small scorebtn" data-goscore="${esc(m.id)}" title="Vai allo spartito">📄 ${esc(m.role || m.name || 'Spartito')}</button>`).join('');
   const bandHtml = canLive
     ? `<button class="btn small bandbtn" data-band="1" title="Notifica questo brano alla band">🔔 band</button>`
     : '';
@@ -634,6 +647,7 @@ function renderSong(){
          <button class="btn sq small" data-tr="1">+</button>
        </div>
        <button class="btn small" data-reset="1">Reset</button>
+       ${scoreBtns}
        ${bandHtml}
      </div>
      <div class="sheet">${html}</div>`;
@@ -642,7 +656,8 @@ function renderSong(){
   }
   for (const m of (song.media || [])){
     const lab = m.role || m.name || (m.kind === 'pdf' ? 'Spartito PDF' : 'Spartito');
-    body += `<div class="mediablock"><div class="seclabel alt">${esc(lab)}</div>${mediaHtml(m)}</div>`;
+    const back = hasChords ? `<button class="btn small ghost" data-gotext="1">↑ txt &amp; chrds</button>` : '';
+    body += `<div class="mediablock" data-mb="${esc(m.id || '')}"><div class="mbhead"><span class="seclabel alt">${esc(lab)}</span>${back}</div>${mediaHtml(m)}</div>`;
   }
   const backSvg = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 3.5 L2.5 12 L11 20.5 V15.2 H21 V8.8 H11 Z"/></svg>`;
   $app.innerHTML = topbar(
@@ -690,6 +705,16 @@ function renderSong(){
     await refreshData();
     toast(choice === 'cloud' ? 'Versione del cloud ripristinata' : 'Tenuta la tua versione');
     render();
+  });
+  $app.querySelectorAll('[data-goscore]').forEach(b => b.onclick = () => {
+    state.songViewKey = b.dataset.goscore;           // FULLpage aprirà questo spartito
+    const el = [...$app.querySelectorAll('.mediablock')].find(x => x.dataset.mb === b.dataset.goscore);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $app.querySelectorAll('[data-gotext]').forEach(b => b.onclick = () => {
+    state.songViewKey = 'chords';
+    const top = $app.querySelector('.controls') || $app.querySelector('.songhead');
+    if (top) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   const bandBtn = $app.querySelector('[data-band]');
   if (bandBtn) bandBtn.onclick = async () => {
@@ -1151,14 +1176,15 @@ function showAddPicker(sl){
 /* ---- Modalità esecuzione (palco) ---- */
 let performEl = null, autoscrollTimer = null;
 function startPerform(list, index){
-  state.perform = { list, index, autoscroll: false, speed: 40 };
+  state.perform = { list, index, autoscroll: false, speed: 40, viewKeys: {} };
   buildPerform();
   document.addEventListener('keydown', performKey, true);
 }
 /* ---- Scaletta: scroll continuo di tutti i brani in un'unica pagina ---- */
-function scalettaBlockFor(song, pos, total){
+function scalettaBlockFor(song, pos, total, viewKey){
   const views = songViews(song);
-  const view = views.find(v => v.key === defaultViewKey(song)) || views[0];
+  const view = views.find(v => v.key === (viewKey || defaultViewKey(song))) || views[0];
+  const nv = nextView(song, view.key);
   let inner = '<div class="empty">—</div>', targetKey = '';
   if (view && view.kind === 'chordpro'){
     const r = renderSheet(song); inner = `<div class="sheet">${r.html}</div>`; targetKey = r.targetKey;
@@ -1171,13 +1197,14 @@ function scalettaBlockFor(song, pos, total){
       <span class="st">${esc(song.title||'Senza titolo')}</span>
       ${targetKey?`<span class="keytag">${esc(targetKey)}</span>`:''}
       ${song.bpm?`<span class="bpmlbl">♩=${song.bpm}</span>`:''}
+      ${nv?`<button class="btn small viewbtn" data-sv="${pos-1}" data-key="${esc(nv.key)}">${viewBtnLabel(nv)}</button>`:''}
     </div>
     ${inner}
   </section>`;
 }
 function startScaletta(list, name){
   if (!list || !list.length) return;
-  state.perform = { list, index: 0, autoscroll: false, speed: 40, scaletta: true };
+  state.perform = { list, index: 0, autoscroll: false, speed: 40, scaletta: true, viewKeys: {} };
   const blocks = list.map((s,i) => scalettaBlockFor(s, i+1, list.length))
     .join('<div class="scaletta-sep"></div>');
   if (performEl) performEl.remove();
@@ -1201,6 +1228,16 @@ function startScaletta(list, name){
   hydratePdfs(performEl);
   performEl.querySelector('#p-exit').onclick = closePerform;
   performEl.querySelector('#p-auto').onclick = toggleAutoscroll;
+  performEl.querySelector('#p-scroll').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-sv]'); if (!b) return;
+    const i = Number(b.dataset.sv), sec = b.closest('.scaletta-song');
+    state.perform.viewKeys[list[i].id] = b.dataset.key;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = scalettaBlockFor(list[i], i + 1, list.length, b.dataset.key);
+    const fresh = tmp.firstElementChild;
+    sec.replaceWith(fresh); hydratePdfs(fresh);
+    fresh.scrollIntoView({ block: 'start' });
+  });
   enablePinchZoom(performEl.querySelector('#p-scroll'));
   document.addEventListener('keydown', performKey, true);
   updateSpeedLabel();
@@ -1208,7 +1245,8 @@ function startScaletta(list, name){
 function performViewFor(song){
   // Il brano aperto usa la vista scelta a schermo; gli altri del repertorio
   // usano la vista predefinita del ruolo (così il sax vede il suo spartito).
-  const key = (song.id === state.songId) ? state.songViewKey : defaultViewKey(song);
+  const chosen = state.perform && state.perform.viewKeys && state.perform.viewKeys[song.id];
+  const key = chosen || ((song.id === state.songId) ? state.songViewKey : defaultViewKey(song));
   const views = songViews(song);
   return views.find(v => v.key === key) || views[0];
 }
@@ -1216,6 +1254,7 @@ function buildPerform(){
   const p = state.perform;
   const song = p.list[p.index];
   const view = performViewFor(song);
+  const nv = nextView(song, view.key);
   let content, targetKey = '';
   if (view.kind === 'chordpro'){
     const r = renderSheet(song); content = `<div class="sheet">${r.html}</div>`; targetKey = r.targetKey;
@@ -1231,6 +1270,7 @@ function buildPerform(){
       <div class="pt">${esc(song.title||'Senza titolo')}${targetKey?` · <span class="keytag">${esc(targetKey)}</span>`:''}</div>
       ${p.list.length>1?`<span class="posbadge">${p.index+1}/${p.list.length}</span>`:''}
       ${song.bpm?`<span class="tempo" id="p-tempo" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">${song.bpm}</span></span>`:''}
+      ${nv?`<button class="btn small viewbtn" id="p-view">${viewBtnLabel(nv)}</button>`:''}
       <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
     </div>
     <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
@@ -1247,6 +1287,12 @@ function buildPerform(){
   performEl.querySelector('#p-prev').onclick = () => gotoSong(-1);
   performEl.querySelector('#p-next').onclick = () => gotoSong(+1);
   performEl.querySelector('#p-auto').onclick = toggleAutoscroll;
+  const pv = performEl.querySelector('#p-view');
+  if (pv) pv.onclick = () => {
+    p.viewKeys[song.id] = nv.key;
+    if (song.id === state.songId) state.songViewKey = nv.key;
+    stopAutoscroll(); buildPerform();
+  };
   enablePinchZoom(performEl.querySelector('#p-scroll'));   // pinch-to-zoom anche sul palco
   if (song.bpm){
     const tEl = performEl.querySelector('#p-tempo');
