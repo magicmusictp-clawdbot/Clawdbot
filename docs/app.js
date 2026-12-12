@@ -6,12 +6,13 @@ import * as db from './db.js';
 import qrcode from './vendor/qrcode.js';
 import * as sync from './sync.js';
 import { ENV, ENV_OFF_MESSAGE } from './firebase-config.js';
+import { songListExport, planBpm } from './bpm.js';
 
 const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v42';
+const APP_VERSION = 'v43';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -1453,6 +1454,15 @@ function renderSettings(){
        <button class="btn" id="imp">⬇︎ Importa backup</button>
      </div>
      <div class="sep"></div>
+     <h2 style="font-size:17px">BPM della libreria</h2>
+     <p class="hint">Brani senza BPM: <b>${state.songs.filter(s => !(Number(s.bpm) > 0)).length}</b> su ${state.songs.length}.
+       «Esporta elenco» crea un file leggero (titolo, artista, tonalità, BPM: niente testi né spartiti).
+       «Importa BPM» riempie <b>solo i BPM mancanti</b>: non cambia quelli già inseriti e non crea brani.</p>
+     <div class="row">
+       <button class="btn" id="bpmexp">⬆︎ Esporta elenco brani</button>
+       <button class="btn" id="bpmimp">⬇︎ Importa BPM</button>
+     </div>
+     <div class="sep"></div>
      <h2 style="font-size:17px">Usare offline</h2>
      <p class="hint">Su iPad apri <b>Condividi → Aggiungi alla schermata Home</b>. Da lì l'app parte sempre, anche senza connessione (perfetto quando sei agganciato al WiFi del mixer).</p>
      <p class="hint">Brani in libreria: <b>${state.songs.length}</b> · Repertori: <b>${state.setlists.length}</b></p>
@@ -1472,6 +1482,8 @@ function renderSettings(){
   cc.onchange = savePrefs;
   document.getElementById('cc-reset').onclick = () => { p.chordColor=''; savePrefs(); render(); };
   document.getElementById('exp').onclick = doExport;
+  document.getElementById('bpmexp').onclick = doExportList;
+  document.getElementById('bpmimp').onclick = () => document.getElementById('bpmFile').click();
   document.getElementById('imp').onclick = () => document.getElementById('importFile').click();
   document.getElementById('impsong').onclick = () => document.getElementById('songFile').click();
   document.getElementById('shareall').onclick = () => shareSongsFile(state.songs, state.setlists, 'repertorio-offsong');
@@ -1488,6 +1500,47 @@ async function doExport(){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast('Backup esportato');
+}
+function downloadJson(obj, name){
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+async function doExportList(){
+  downloadJson(songListExport(await db.allSongs()), `offsong-elenco-brani-${new Date().toISOString().slice(0,10)}.json`);
+  toast('Elenco brani esportato');
+}
+// Importa BPM: mostra prima il riepilogo, poi riempie solo i BPM mancanti.
+function setupBpmImport(){
+  const inp = document.getElementById('bpmFile');
+  inp.onchange = async () => {
+    const file = inp.files[0]; if (!file) return;
+    try {
+      const plan = planBpm(await db.allSongs(), JSON.parse(await file.text()));
+      const far = plan.kept.filter(k => Math.abs(k.current - k.proposed) > 5);
+      const lines = [
+        `BPM da assegnare: ${plan.apply.length} brani.`,
+        `Già con BPM (non toccati): ${plan.kept.length}` + (far.length ? `, di cui ${far.length} diversi di oltre 5 BPM dal riferimento.` : '.'),
+        plan.notFound.length ? `Non trovati in libreria: ${plan.notFound.length}.` : '',
+        plan.ambiguous.length ? `Titoli doppi (saltati): ${plan.ambiguous.length}.` : '',
+        plan.invalid.length ? `Valori non validi (saltati): ${plan.invalid.length}.` : '',
+      ].filter(Boolean);
+      if (!plan.apply.length){ alert(lines.join('\n') + '\n\nNessun BPM da aggiungere.'); inp.value = ''; return; }
+      if (!confirm(lines.join('\n') + '\n\nAssegnare i BPM mancanti?')){ inp.value = ''; return; }
+      for (const a of plan.apply){
+        const s = await db.getSong(a.id);
+        if (s && !(Number(s.bpm) > 0)){ s.bpm = a.bpm; await db.putSong(s); }
+      }
+      await refreshData(); render();
+      toast(`BPM assegnati a ${plan.apply.length} brani`);
+      const st = sync.syncState();
+      if (st.enabled && st.online && st.role === 'editor') sync.syncNow();   // li ricevono tutti
+    } catch(e){ alert('File non valido: ' + e.message); }
+    inp.value = '';
+  };
 }
 function setupImport(){
   const inp = document.getElementById('importFile');
@@ -2104,6 +2157,7 @@ async function init(){
   const upN = await uppercaseTitlesOnce();   // converte in MAIUSCOLO i titoli già inseriti (una volta)
   await refreshData();
   setupImport();
+  setupBpmImport();
   setupSongImport();
   setupShareImport();
   setupScoreImport();
