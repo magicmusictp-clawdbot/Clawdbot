@@ -70,7 +70,7 @@
 | F0-3 🟡 | Configurazione per hostname (produzione vs staging/anteprime/localhost), badge TEST. **Fatto in v42** (`docs/env.js`): produzione solo su `offsongapp.pages.dev` e sul cervello in LAN; anteprime e localhost con sync spenta finché lo staging non c'è; `?emu=1` su localhost usa gli emulatori; test che si fermano fuori dagli emulatori. **Manca:** configurazione del progetto di staging + dati finti | 01 | Creare il progetto Firebase di staging (gratis) |
 | F0-4 | Workflow GitHub Actions: `node --check`, test unitari, test regole e sync su emulatore, controllo `APP_VERSION == CACHE`, controllo leggerezza (no import "bare", budget KB) | 08, 39 | Decisione sul ramo stabile |
 | F0-5 | Snapshot locali con checksum e rotazione, ripristino in area temporanea, `storage.persist()` | 10 (+16) | — |
-| F0-6 | Cervello: PIN admin con hash, sessione breve, limite tentativi, CSRF sull'upload | 06 | — |
+| F0-6 ✅ | Cervello: password admin con hash scrypt (`node server.js --password`, salvata in `brain/config.json`), sessione di 15 min, limite tentativi (5 per dispositivo, 30 in totale), CSRF e controllo d'origine su login/upload; il server non si spegne più per una richiesta malformata. Test `tests/brain/` 11/11 | 06 | — |
 | F0-7 | Procedura di rollback provata (tag, Pages, cervello, cache che avanza sempre) | 09 | Ramo stabile + accesso al pannello Pages |
 
 ## 7. Decisioni richieste al proprietario (bloccanti o di prodotto)

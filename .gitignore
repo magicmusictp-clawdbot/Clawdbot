@@ -2,6 +2,8 @@
 # contiene i contenuti dell'utente): non va committata.
 docs/library.json
 brain/www/library.json
+# Hash della password del pannello /admin del cervello: resta sul telefono.
+brain/config.json
 
 # Strumenti di sviluppo/test (package.json nella radice): mai nell'app servita.
 node_modules/

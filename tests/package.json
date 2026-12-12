@@ -7,7 +7,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "npm run test:sync && npm run test:rules",
+    "test": "npm run test:sync && npm run test:brain && npm run test:rules",
+    "test:brain": "node --test --test-concurrency=1 \"brain/*.test.mjs\"",
     "test:sync": "node --import ./sync/register.mjs --test \"sync/*.test.mjs\"",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-offsong \"node --test --test-concurrency=1 rules/*.test.mjs\"",
     "emu": "firebase emulators:start --only auth,firestore,storage --project demo-offsong"

@@ -58,6 +58,8 @@ suo indirizzo fisso.
   echo "alias aggiorna='cd ~/Clawdbot && git pull'" >> ~/.bashrc
   source ~/.bashrc
   ```
+- [ ] Password del pannello del cervello (almeno 6 caratteri, non quella del Wi-Fi):
+  `cd ~/Clawdbot/brain && node server.js --password`. Annotala in un posto sicuro.
 - [ ] Batteria → Termux: **consenti attività in background**, nessuna ottimizzazione.
 - [ ] Disattiva il **passaggio automatico ai dati mobili** quando il Wi-Fi non ha internet
       (in alternativa: modalità aereo con il Wi-Fi acceso).
@@ -87,7 +89,8 @@ telefono collegato a `UI12-LIVE` (anche lui con un indirizzo fisso libero, es. `
 |---|---|---|---|
 | P1 | Avvio cervello | `cervello` in Termux | Stampa `http://192.168.1.30:8080` |
 | P2 | App dal cervello | iPad 1 apre `http://192.168.1.30:8080` | L'app si carica, **senza** scritta TEST |
-| P3 | Libreria | iPad 1 apre `/admin`, sceglie il backup, **Carica**; poi ricarica l'app | I brani compaiono, con gli spartiti |
+| P3 | Libreria | iPad 1 apre `/admin`, inserisce la password, sceglie il backup, **Carica**; poi ricarica l'app | I brani compaiono, con gli spartiti |
+| P3b | Password | Dal 2° dispositivo apri `/admin` e sbaglia la password 5 volte | Al 5° errore: "Troppi tentativi"; l'iPad 1 entra comunque |
 | P4 | Mixer insieme | iPad 1 apre anche `http://192.168.1.10` | Il mixer risponde mentre OFFsong è aperta |
 | P5 | 🔔 band | iPad 1 apre un brano → 🔔 band | Il secondo dispositivo riceve l'avviso e apre il brano |
 | P6 | 🔔 al contrario | Dal secondo dispositivo → 🔔 band | iPad 1 riceve |
@@ -119,6 +122,7 @@ Data: ____  Versione app (Impostazioni): ____  Versione Android/Termux sul Realm
 | P1 | | |
 | P2 | | |
 | P3 | | |
+| P3b | | |
 | P4 | | |
 | P5 | | |
 | P6 | | |

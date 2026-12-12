@@ -10,6 +10,7 @@
         agli iPad (library.json), così ogni dispositivo la carica dal cervello
 
    Avvio:  node server.js        (porta 8080; cambiala con PORT=9000 node server.js)
+   Password del pannello /admin (una volta, sul telefono):  node server.js --password
    Nessuna dipendenza: solo Node.js.
    ========================================================================= */
 'use strict';
@@ -17,13 +18,18 @@ const http = require('http');
 const fs   = require('fs');
 const path = require('path');
 const os   = require('os');
+const auth = require('./auth.js');
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
 // Radice dei file dell'app: il "docs/" del progetto (accanto a questa cartella).
 const ROOT = fs.existsSync(path.join(__dirname, '..', 'docs', 'index.html'))
   ? path.join(__dirname, '..', 'docs')
   : path.join(__dirname, 'www');
-const LIB = path.join(ROOT, 'library.json');   // la libreria servita agli iPad
+const LIB = process.env.BRAIN_LIB || path.join(ROOT, 'library.json');   // la libreria servita agli iPad
+// Password del pannello /admin: solo l'hash, qui (mai nel repository).
+const CONFIG = process.env.BRAIN_CONFIG || path.join(__dirname, 'config.json');
+const adminRecord = () => { const c = auth.loadConfig(CONFIG); return c && c.admin; };
+const guard = auth.createGuard(adminRecord);
 
 const MIME = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
@@ -84,15 +90,38 @@ function sendFile(res, file){
   fs.createReadStream(file).on('error', () => { try { res.end(); } catch(e){} }).pipe(res);
 }
 
-const ADMIN_PAGE = `<!doctype html><html lang="it"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OFFsong — Cervello (admin)</title>
-<style>body{font-family:system-ui,sans-serif;max-width:620px;margin:24px auto;padding:0 16px;line-height:1.5}
+const ADMIN_CSS = `body{font-family:system-ui,sans-serif;max-width:620px;margin:24px auto;padding:0 16px;line-height:1.5}
 h1{font-size:20px}.b{background:#e4121f;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:700;font-size:16px}
-.card{border:1px solid #ddd;border-radius:14px;padding:16px;margin:14px 0}code{background:#f2f2f5;padding:2px 6px;border-radius:6px}
-#msg{font-weight:700}</style></head><body>
-<h1>🧠 OFFsong — Cervello di palco</h1>
-<div class="card">
+.g{background:#eee;color:#222}.card{border:1px solid #ddd;border-radius:14px;padding:16px;margin:14px 0}
+code{background:#f2f2f5;padding:2px 6px;border-radius:6px}#msg{font-weight:700}
+input[type=password]{font-size:18px;padding:10px;border:1px solid #ccc;border-radius:10px;width:100%;box-sizing:border-box}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+// Pagina admin: accesso con password, poi caricamento libreria (con token CSRF).
+function adminPage(csrf){
+  const head = `<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OFFsong — Cervello (admin)</title><style>${ADMIN_CSS}</style></head><body>
+<h1>🧠 OFFsong — Cervello di palco</h1>`;
+  if (!adminRecord()) return head + `<div class="card"><p>🔒 Il pannello è <b>chiuso</b>: manca la password.</p>
+<p>Sul telefono-cervello, in Termux, ferma il cervello (Ctrl+C) ed esegui:</p>
+<p><code>cd ~/Clawdbot/brain && node server.js --password</code></p><p>poi riavvialo con <code>cervello</code>.</p></div></body></html>`;
+  if (!csrf) return head + `<div class="card"><p>🔒 Inserisci la password del cervello.</p>
+<form id="lf"><input type="password" id="pw" autocomplete="current-password" autofocus><br><br>
+<button class="b">Entra</button></form><p id="msg"></p></div>
+<script>
+document.getElementById('lf').onsubmit = async (e) => {
+  e.preventDefault();
+  const m = document.getElementById('msg'); m.textContent = 'Verifico…';
+  try {
+    const r = await fetch('/admin/login', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ password: document.getElementById('pw').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) location.reload(); else { m.textContent = '❌ ' + (j.error || 'Accesso negato.'); document.getElementById('pw').value = ''; }
+  } catch(err){ m.textContent = '❌ Cervello non raggiungibile.'; }
+};
+</script></body></html>`;
+  return head + `<div class="card">
   <p>Carica qui la <b>libreria dei brani</b> (il file di backup <code>.offsong.json</code> esportato dall'app dalle Impostazioni → Esporta backup). Gli iPad la scaricheranno da questo cervello.</p>
   <input type="file" id="f" accept=".json,.offsong.json,application/json"><br><br>
   <button class="b" id="go">Carica libreria sul cervello</button>
@@ -102,7 +131,9 @@ h1{font-size:20px}.b{background:#e4121f;color:#fff;border:0;border-radius:10px;p
   <p>Gli iPad, durante la serata, aprono: <b id="url"></b></p>
   <p>(aggiungilo alla schermata Home per comodità)</p>
 </div>
+<p><button class="b g" id="out">Esci</button> <small>L'accesso scade dopo 15 minuti di inattività.</small></p>
 <script>
+const CSRF = ${JSON.stringify(esc(csrf))};
 document.getElementById('url').textContent = location.origin;
 document.getElementById('go').onclick = async () => {
   const f = document.getElementById('f').files[0];
@@ -112,13 +143,30 @@ document.getElementById('go').onclick = async () => {
   try {
     const text = await f.text();
     JSON.parse(text); // valida
-    const r = await fetch('/admin/upload', { method:'POST', headers:{'Content-Type':'application/json'}, body:text });
+    const r = await fetch('/admin/upload', { method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF}, body:text });
+    if (r.status === 401){ m.textContent = '🔒 Accesso scaduto: ricarica la pagina ed entra di nuovo.'; return; }
     m.textContent = r.ok ? '✅ Libreria caricata! Gli iPad la prenderanno al prossimo avvio.' : '❌ Errore nel caricamento.';
   } catch(e){ m.textContent = '❌ File non valido: ' + e.message; }
 };
+document.getElementById('out').onclick = async () => {
+  await fetch('/admin/logout', { method:'POST', headers:{'X-CSRF-Token':CSRF} }); location.reload();
+};
 </script></body></html>`;
+}
+function json(res, status, obj, extra = {}){
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra });
+  res.end(JSON.stringify(obj));
+}
 
+// Un errore in una richiesta non deve MAI spegnere il cervello durante la serata.
 const server = http.createServer((req, res) => {
+  try { handle(req, res); }
+  catch(e){
+    console.error('Errore richiesta ' + req.method + ' ' + req.url + ': ' + (e && e.stack || e));
+    try { if (!res.headersSent) res.writeHead(500); res.end(); } catch(_){}
+  }
+});
+function handle(req, res){
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
 
@@ -176,25 +224,47 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- Pagina admin per caricare la libreria ---
+  // --- Pagina admin (protetta da password, ID06) ---
   if (p === '/admin' && req.method === 'GET'){
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(ADMIN_PAGE);
+    const sess = guard.session(auth.cookieToken(req));
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+      'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
+    res.end(adminPage(sess && sess.csrf));
     return;
   }
+  if (p === '/admin/login' && req.method === 'POST'){
+    if (!auth.sameOrigin(req)) return json(res, 403, { ok: false, error: 'Richiesta non valida.' });
+    readBody(req, 4 * 1024, (err, data) => {
+      if (err) return json(res, 400, { ok: false });
+      let m; try { m = JSON.parse(data || '{}'); } catch(e){ m = {}; }
+      const r = guard.login(req.socket.remoteAddress || '?', m.password || '');
+      if (!r.ok) return json(res, r.status, { ok: false, error: r.error });
+      json(res, 200, { ok: true }, { 'Set-Cookie':
+        `offsong_admin=${r.token}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=${r.maxAge}` });
+    });
+    return;
+  }
+  if (p === '/admin/logout' && req.method === 'POST'){
+    const tok = auth.cookieToken(req), sess = guard.session(tok);
+    if (sess && guard.csrfOk(sess, req.headers['x-csrf-token'])) guard.logout(tok);
+    return json(res, 200, { ok: true }, { 'Set-Cookie': 'offsong_admin=; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=0' });
+  }
   if (p === '/admin/upload' && req.method === 'POST'){
+    // Controlli PRIMA di leggere il file: senza accesso valido non si accetta niente.
+    if (!auth.sameOrigin(req)){ req.resume(); return json(res, 403, { ok: false, error: 'origine non valida' }); }
+    const sess = guard.session(auth.cookieToken(req));
+    if (!sess){ req.resume(); return json(res, 401, { ok: false, error: 'accesso richiesto' }); }
+    if (!guard.csrfOk(sess, req.headers['x-csrf-token'])){ req.resume(); return json(res, 403, { ok: false, error: 'token non valido' }); }
     readBody(req, 64 * 1024 * 1024, (err, data) => {   // fino a 64 MB (spartiti inclusi)
-      if (err){ res.writeHead(413); res.end('{"ok":false}'); return; }
+      if (err) return json(res, 413, { ok: false });
       try {
         const obj = JSON.parse(data);
         if (!obj || !Array.isArray(obj.songs)) throw new Error('manca songs[]');
         if (!obj.exported) obj.exported = new Date().toISOString();
         fs.writeFileSync(LIB, JSON.stringify(obj));
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end('{"ok":true}');
+        json(res, 200, { ok: true });
       } catch(e){
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end('{"ok":false,"error":' + JSON.stringify(String(e.message || e)) + '}');
+        json(res, 400, { ok: false, error: String(e.message || e) });
       }
     });
     return;
@@ -203,7 +273,7 @@ const server = http.createServer((req, res) => {
   // --- Tutto il resto: file dell'app ---
   if (req.method === 'GET') return serveStatic(req, res);
   res.writeHead(405); res.end('405');
-});
+}
 
 function lanAddresses(){
   const out = [];
@@ -216,7 +286,32 @@ function lanAddresses(){
   return out;
 }
 
-server.listen(PORT, '0.0.0.0', () => {
+// --- Impostazione della password del pannello: node server.js --password ---
+function setPasswordCli(){
+  const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
+  const lines = [];
+  console.log(`\n🔒 Password del pannello /admin del cervello (almeno ${auth.MIN_LEN} caratteri).`);
+  console.log('   Non è quella dell\'app né del Wi-Fi: serve solo per caricare la libreria sul cervello.\n');
+  process.stdout.write('Nuova password: ');
+  rl.on('line', line => {
+    lines.push(line);
+    if (lines.length === 1){ process.stdout.write('Ripetila: '); return; }
+    rl.close();
+    const [a, b] = lines;
+    const bad = auth.validNewPassword(a);
+    if (bad){ console.log('\n❌ Password non valida: ' + bad + '. Nulla è cambiato.'); process.exit(1); }
+    if (a !== b){ console.log('\n❌ Le due password non coincidono. Nulla è cambiato.'); process.exit(1); }
+    const cfg = auth.loadConfig(CONFIG) || {};
+    cfg.admin = auth.hashPassword(a);
+    auth.saveConfig(CONFIG, cfg);
+    console.log('\n✅ Password salvata (solo come hash) in ' + CONFIG + '. Avvia il cervello con:  cervello\n');
+    process.exit(0);
+  });
+  rl.on('close', () => { if (lines.length < 2){ console.log('\n❌ Annullato.'); process.exit(1); } });
+}
+
+if (process.argv.includes('--password')) setPasswordCli();
+else server.listen(PORT, '0.0.0.0', () => {
   const ips = lanAddresses();
   console.log('\n🧠 OFFsong Cervello attivo. Serve l\'app da: ' + ROOT);
   console.log('   Porta: ' + PORT + '\n');
@@ -226,6 +321,10 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log('   Admin (carica libreria):  http://' + ips[0] + ':' + PORT + '/admin');
   } else {
     console.log('   Nessun indirizzo di rete trovato: collegati alla rete del mixer.');
+  }
+  if (!adminRecord()){
+    console.log('\n   ⚠️  Pannello /admin CHIUSO: nessuna password impostata.');
+    console.log('      Per caricare la libreria: Ctrl+C, poi  node server.js --password');
   }
   console.log('\n   (Ctrl+C per fermare)\n');
 });

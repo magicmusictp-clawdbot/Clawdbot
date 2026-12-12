@@ -79,8 +79,25 @@ Per cambiare porta: `PORT=9000 node server.js`.
 
 1. Nell'app OFFsong normale: **Impostazioni → Esporta backup** (ottieni un file
    `.offsong.json`).
-2. Sul cervello apri **`http://<indirizzo>:8080/admin`**, scegli quel file e premi
-   **Carica**.
+2. Sul cervello apri **`http://<indirizzo>:8080/admin`**, inserisci la **password del
+   cervello**, scegli quel file e premi **Carica**.
+
+### Password del pannello /admin (una volta)
+
+Il pannello che carica la libreria è protetto da una password (almeno 6 caratteri),
+così chi è sul Wi-Fi del mixer non può sostituire i brani. Sul telefono-cervello, in Termux,
+**a cervello fermo**:
+```
+cd ~/Clawdbot/brain && node server.js --password
+```
+La password non è nel codice: viene salvata solo come hash in `brain/config.json`, che
+resta sul telefono e non va mai nel repository. Per cambiarla, ripeti lo stesso comando.
+Se la dimentichi, ripeti il comando: chi ha in mano il telefono può reimpostarla.
+
+- L'accesso scade dopo **15 minuti** di inattività.
+- Dopo **5 password sbagliate** da un dispositivo, quel dispositivo aspetta 15 minuti
+  (anche con la password giusta).
+- La 🔔 e le immagini della band restano libere: la password serve solo per /admin.
 3. Fatto: gli iPad scaricheranno la libreria dal cervello al prossimo avvio.
 
 ## 4) Sugli iPad, durante la serata
@@ -100,4 +117,5 @@ Per cambiare porta: `PORT=9000 node server.js`.
   `https://offsongapp.pages.dev`: lì la 🔔 funziona via internet, senza cervello.
 - `library.json` viene creato a runtime dal comando /admin: **non** è nel
   repository (è grande e contiene i vostri contenuti).
-- Nessuna password sul pannello /admin: è pensato per una rete locale fidata.
+- Il pannello /admin è protetto da password, ma la rete locale è in HTTP (non cifrata):
+  usate solo il Wi-Fi WPA2 del mixer e non esponete mai il cervello su internet.
