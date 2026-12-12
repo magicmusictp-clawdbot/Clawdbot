@@ -7,6 +7,7 @@
   --accent:#e01022; --accent-text:#ffffff;       /* rosso marchio AD1 */
   --chord:#c2410c; --chord-weight:700;
   --danger:#d33a3a;
+  --beat:#f0b400;                                 /* pallino metronomo: giallo (più carico sul chiaro) */
   --lyric-size:20px; --chord-size:16px; --line-gap:1.25em;
   --safe-top:env(safe-area-inset-top,0px);
   --safe-bottom:env(safe-area-inset-bottom,0px);
@@ -16,12 +17,14 @@ html[data-theme="dark"]{
   --text:#f1f1f3; --muted:#9b9ba3; --border:#2e2e32;
   --accent:#e4121f; --accent-text:#ffffff;                /* rosso marchio AD1 */
   --chord:#ff9e6b;
+  --beat:#ffcf33;
 }
 html[data-theme="stage"]{
   --bg:#000000; --surface:#000000; --surface-2:#0a0a0a;
   --text:#ffffff; --muted:#8a8a8a; --border:#1c1c1c;
   --accent:#ffcf33; --accent-text:#000000;
   --chord:#ffcf33; --chord-weight:800;
+  --beat:#ffcf33;
 }
 
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -182,7 +185,7 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .tempo{ display:inline-flex; align-items:center; gap:9px; margin-top:10px; cursor:pointer; user-select:none; }
 .perform .tempo{ margin-top:0; }
 .tempo .dot{
-  width:18px; height:18px; border-radius:50%; background:var(--accent);
+  width:18px; height:18px; border-radius:50%; background:var(--beat);
   opacity:.35; transform:scale(1); flex:0 0 auto;
 }
 .tempo .dot.beat{ animation:beatpulse var(--beatdur,400ms) ease-out; }
