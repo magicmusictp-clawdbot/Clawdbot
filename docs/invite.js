@@ -2,12 +2,16 @@
    Pagina PUBBLICA e separata dall'app: non legge né mostra alcun brano.
    Fa un login anonimo (consentito solo per questo) e scrive UNA richiesta
    in /invite_requests, che solo l'admin può leggere. */
-import { firebaseConfig, FIREBASE_VERSION as V } from './firebase-config.js';
+import { firebaseConfig, FIREBASE_VERSION as V, ENV, EMULATOR_HOSTS, ENV_OFF_MESSAGE } from './firebase-config.js';
 
 const form = document.getElementById('form');
 const err  = document.getElementById('err');
 const btn  = document.getElementById('send');
 const card = document.getElementById('card');
+if (ENV.test){                                     // copia di prova: si vede subito
+  const tag = document.createElement('div'); tag.className = 'envbadge'; tag.textContent = ENV.label;
+  document.body.prepend(tag);
+}
 
 let _fb = null;
 async function fb(){
@@ -18,8 +22,13 @@ async function fb(){
     import(`${base}/firebase-auth.js`),
     import(`${base}/firebase-firestore.js`)
   ]);
+  if (!firebaseConfig) throw new Error(ENV_OFF_MESSAGE);
   const application = app.initializeApp(firebaseConfig);
   _fb = { auth, fs, authInst: auth.getAuth(application), dbInst: fs.getFirestore(application) };
+  if (ENV.name === 'emulator'){
+    auth.connectAuthEmulator(_fb.authInst, EMULATOR_HOSTS.auth, { disableWarnings: true });
+    fs.connectFirestoreEmulator(_fb.dbInst, EMULATOR_HOSTS.firestoreHost, EMULATOR_HOSTS.firestorePort);
+  }
   return _fb;
 }
 
@@ -51,6 +60,6 @@ form.addEventListener('submit', async (ev) => {
       </div>`;
   } catch(e){
     btn.disabled = false; btn.textContent = "Richiedi l'invito";
-    err.textContent = 'Invio non riuscito (' + (e.code || e.message) + '). Riprova tra poco.';
+    err.textContent = firebaseConfig ? 'Invio non riuscito (' + (e.code || e.message) + '). Riprova tra poco.' : ENV_OFF_MESSAGE;
   }
 });

@@ -14,9 +14,14 @@ export const MEMBER = 'membro@example.com';
 export const EDITOR = 'editor@example.com';
 export const STRANGER = 'estraneo@example.com';
 
+const PROJECT = 'demo-offsong';
 export async function makeEnv(){
+  // ID01: solo progetti "demo-" (gli emulatori non li collegano mai a un progetto vero)
+  // e solo con l'emulatore Firestore attivo. Altrimenti nessun test parte.
+  if (!PROJECT.startsWith('demo-') || !process.env.FIRESTORE_EMULATOR_HOST)
+    throw new Error('STOP: i test delle regole girano solo sugli emulatori (npm run test:rules).');
   return initializeTestEnvironment({
-    projectId: 'demo-offsong',
+    projectId: PROJECT,
     firestore: { rules: FIRESTORE_RULES },
     storage: process.env.FIREBASE_STORAGE_EMULATOR_HOST
       ? { rules: readFileSync(new URL('storage.rules', RULES_DIR), 'utf8') } : undefined

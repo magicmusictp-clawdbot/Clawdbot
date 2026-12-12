@@ -34,3 +34,17 @@ falliscono finché il rischio non è chiuso, senza bloccare la suite. Quando una
 si toglie il `todo` e diventano test di regressione.
 
 L'email dell'admin non è ripetuta nei test: `rules/helpers.mjs` la legge da `firebase/firestore.rules`.
+
+## Ambienti (ID01)
+
+L'app sceglie il database dall'indirizzo (`docs/env.js`, test in `sync/env.test.mjs`):
+
+| Indirizzo | Ambiente | Database |
+|---|---|---|
+| `offsongapp.pages.dev` | produzione | quello della band |
+| `http://<IP locale>:8080` (cervello) | palco | quello della band, come sempre |
+| `localhost/?emu=1` | emulatori | finto, sul computer (`npm run emu` in `tests/`) |
+| anteprime Cloudflare, `localhost`, altro | staging, o sync spenta finché lo staging non c'è | mai quello della band |
+
+Fuori dalla produzione l'app mostra una fascia arancione e la scritta **TEST**.
+I test della sync partono solo se l'ambiente risulta "emulatori"; quelli delle regole solo con l'emulatore attivo.

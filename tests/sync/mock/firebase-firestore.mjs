@@ -48,3 +48,4 @@ export async function getDocs(q){
   return { docs };
 }
 export function onSnapshot(){ return () => {}; }
+export function connectFirestoreEmulator(){}

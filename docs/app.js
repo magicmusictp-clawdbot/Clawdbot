@@ -5,12 +5,13 @@ import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, impor
 import * as db from './db.js';
 import qrcode from './vendor/qrcode.js';
 import * as sync from './sync.js';
+import { ENV, ENV_OFF_MESSAGE } from './firebase-config.js';
 
 const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v41';
+const APP_VERSION = 'v42';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -424,9 +425,11 @@ function render(){
   if (state.view === 'settings') return renderSettings();
 }
 
+// Copia di prova (ID01): fascia arancione e scritta TEST su ogni schermata.
+const ENV_BADGE = ENV.test ? `<span class="envbadge" title="Non è il sito della band">${ENV.label}</span>` : '';
 function topbar(title, right = ''){
-  return `<div class="topbar">
-    <h1>${title}</h1><div class="spacer"></div>${right}</div>`;
+  return `<div class="topbar${ENV.test ? ' topbar-test' : ''}">
+    <h1>${title}</h1>${ENV_BADGE}<div class="spacer"></div>${right}</div>`;
 }
 
 /* ---- Libreria ---- */
@@ -1404,7 +1407,7 @@ function performKey(e){
 function renderSettings(){
   const p = state.prefs;
   $app.innerHTML = topbar(
-    `<button class="btn ghost sq" data-go="library">‹</button> Impostazioni <span class="verbadge">${APP_VERSION}</span>`) +
+    `<button class="btn ghost sq" data-go="library">‹</button> Impostazioni <span class="verbadge">${APP_VERSION}${ENV.test ? ' · TEST' : ''}</span>`) +
    `<div class="content">
      <label class="field"><span>Il mio ruolo (cosa aprire di default)</span>
        <div class="seg" id="role">
@@ -1688,6 +1691,10 @@ function loginSheet(){
 function renderSyncBox(box, st){
   if (!box) return;
   st = st || sync.syncState();
+  if (st.env === 'off'){
+    box.innerHTML = `<p class="hint">🧪 ${esc(ENV_OFF_MESSAGE)} Il sito della band è <b>offsongapp.pages.dev</b>.</p>`;
+    return;
+  }
   if (!st.enabled){
     box.innerHTML = `<p class="hint">Archivio condiviso <b>solo su invito</b>: i contenuti non sono pubblici.</p>
        <div class="row"><button class="btn" id="sync-on">☁️ Attiva sincronizzazione</button></div>`;

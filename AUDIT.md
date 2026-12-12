@@ -67,7 +67,7 @@
 |---|---|---|---|
 | F0-1 ✅ | `package.json` di sviluppo in `tests/` (versioni fissate), `tests/sync/` (porting del banco), `firebase.json` **solo emulatori**, `tests/rules/` con la matrice anonimo/non-membro/membro/editor/admin | 02, 03, 20 (inizio) | — |
 | F0-2 ✅ | Regole (fatto, + R4): tombstone non resuscitabili (update consentito solo se il documento *attuale* non è cancellato, o se admin); `storage.rules` deny-all; test che falliscono sulle regole attuali e passano sulle nuove | 05, 04 | Pubblicazione in Console (prima staging) |
-| F0-3 | Configurazione per hostname (produzione vs staging/anteprime/localhost), badge TEST | 01 | Creare il progetto Firebase di staging (gratis) |
+| F0-3 🟡 | Configurazione per hostname (produzione vs staging/anteprime/localhost), badge TEST. **Fatto in v42** (`docs/env.js`): produzione solo su `offsongapp.pages.dev` e sul cervello in LAN; anteprime e localhost con sync spenta finché lo staging non c'è; `?emu=1` su localhost usa gli emulatori; test che si fermano fuori dagli emulatori. **Manca:** configurazione del progetto di staging + dati finti | 01 | Creare il progetto Firebase di staging (gratis) |
 | F0-4 | Workflow GitHub Actions: `node --check`, test unitari, test regole e sync su emulatore, controllo `APP_VERSION == CACHE`, controllo leggerezza (no import "bare", budget KB) | 08, 39 | Decisione sul ramo stabile |
 | F0-5 | Snapshot locali con checksum e rotazione, ripristino in area temporanea, `storage.persist()` | 10 (+16) | — |
 | F0-6 | Cervello: PIN admin con hash, sessione breve, limite tentativi, CSRF sull'upload | 06 | — |

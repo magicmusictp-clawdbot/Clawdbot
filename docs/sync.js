@@ -15,7 +15,7 @@
    ========================================================================= */
 import * as db from './db.js';
 import { songFields, sameFields, mergeSongFields, baseFor, unionAttMeta, mergeSetlist } from './syncmerge.js';
-import { firebaseConfig, FIREBASE_VERSION as V, ADMIN_UID, ADMIN_EMAIL } from './firebase-config.js';
+import { firebaseConfig, FIREBASE_VERSION as V, ADMIN_UID, ADMIN_EMAIL, ENV, EMULATOR_HOSTS, ENV_OFF_MESSAGE } from './firebase-config.js';
 
 /* L'admin è riconosciuto per UID oppure per email (magicmusictp). */
 function isAdminUser(u){
@@ -29,7 +29,8 @@ let _fb = null;
 const S = {
   enabled: false, ready: false, online: navigator.onLine,
   signedIn: false, role: 'none', isAdmin: false, email: null, uid: null,
-  syncing: false, lastSync: null, lastError: null, dataChanged: false
+  syncing: false, lastSync: null, lastError: null, dataChanged: false,
+  env: ENV.name               // production | gig | staging | emulator | off (ID01)
 };
 const listeners = new Set();
 export function onSyncState(cb){ listeners.add(cb); cb(S); return () => listeners.delete(cb); }
@@ -44,8 +45,14 @@ async function loadSdk(){
     import(`${base}/firebase-auth.js`),
     import(`${base}/firebase-firestore.js`)
   ]);
+  if (!firebaseConfig) throw new Error(ENV_OFF_MESSAGE);    // copia di prova senza staging
   const application = app.initializeApp(firebaseConfig);
-  _fb = { app, auth, fs, application, authInst: auth.getAuth(application), dbInst: fs.getFirestore(application) };
+  const authInst = auth.getAuth(application), dbInst = fs.getFirestore(application);
+  if (ENV.name === 'emulator'){                              // database finto sul computer
+    auth.connectAuthEmulator(authInst, EMULATOR_HOSTS.auth, { disableWarnings: true });
+    fs.connectFirestoreEmulator(dbInst, EMULATOR_HOSTS.firestoreHost, EMULATOR_HOSTS.firestorePort);
+  }
+  _fb = { app, auth, fs, application, authInst, dbInst };
   return _fb;
 }
 
@@ -77,6 +84,7 @@ async function resolveRole(email){
 
 /* ---- Attiva/avvia la sync. NON fa login anonimo: senza account non si legge. ---- */
 export async function enableSync(){
+  if (!firebaseConfig){ S.lastError = ENV_OFF_MESSAGE; emit(); return; }
   S.enabled = true; db.setPref('syncEnabled', true); emit();
   const { auth, authInst } = await loadSdk();
   auth.onAuthStateChanged(authInst, async (u) => {
@@ -721,6 +729,7 @@ export async function approveMember(email, role){
     await withTimeout((async () => {
       const second = app.initializeApp(firebaseConfig, 'offsong-approver-' + Date.now());
       const secondAuth = auth.getAuth(second);
+      if (ENV.name === 'emulator') auth.connectAuthEmulator(secondAuth, EMULATOR_HOSTS.auth, { disableWarnings: true });
       try {
         const tmpPw = 'Tmp!' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
         await auth.createUserWithEmailAndPassword(secondAuth, email, tmpPw);

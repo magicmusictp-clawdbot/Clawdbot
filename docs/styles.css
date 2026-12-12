@@ -354,3 +354,9 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   background:var(--surface); border:1px solid var(--border); border-radius:14px;
   box-shadow:0 10px 30px rgba(0,0,0,.4); max-height:60vh; overflow-y:auto; min-width:180px; }
 .viewmenu .btn{ justify-content:flex-start; }
+
+/* Copia di prova (ID01, F0-3): fascia arancione e scritta TEST */
+.topbar.topbar-test{ border-top:4px solid #ff8a00; }
+.envbadge{ display:inline-block; background:#ff8a00; color:#000; font-weight:800; font-size:11px;
+  letter-spacing:.03em; padding:3px 8px; border-radius:999px; white-space:nowrap; }
+body > .envbadge{ position:fixed; top:calc(8px + env(safe-area-inset-top,0px)); left:8px; z-index:500; }
