@@ -10,7 +10,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v39';
+const APP_VERSION = 'v40';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -73,7 +73,7 @@ function showLiveSignal(sig){
     if (!local){ try { await refreshData(); } catch(e){} local = state.songs.find(s => s.shareId === sig.shareId); }
     if (!local){ toast('Brano non ancora in libreria: sincronizza'); return; }
     close();
-    // Apri nella vista di ruolo: cantante → testo&accordi (alto); musicista → primo spartito.
+    // Si apre nella parte ricordata, o in quella del ruolo (cantante → accordi, musicista → spartito).
     const musician = state.prefs.role === 'musicista';
     openSong(local.id, null, { landMedia: musician });
   };
@@ -277,7 +277,21 @@ function songViews(song){
   if (!views.length) views.push({ key:'chords', label:'Accordi', kind:'chordpro' }); // brano vuoto: resta modificabile
   return views;
 }
+/* Parte ricordata: l'ultima linguetta scelta su questo dispositivo ('chords' = testo & accordi,
+   altrimenti il nome della parte in minuscolo, es. "sax"). Vale per tutti i brani che hanno
+   quella parte; gli altri usano il ruolo (cantante → accordi, musicista → primo spartito). */
+function partOf(v){ return v.kind === 'chordpro' ? 'chords' : (v.label || '').trim().toLowerCase(); }
+function rememberPart(v){
+  if (!v) return;
+  const k = partOf(v);
+  if (state.prefs.part !== k){ state.prefs.part = k; savePrefs(); }
+}
 function defaultViewKey(song){
+  const part = state.prefs.part;
+  if (part){
+    const hit = songViews(song).find(v => partOf(v) === part);
+    if (hit) return hit.key;
+  }
   const firstScore = (song.media || []).find(m => m.kind === 'image' || m.kind === 'pdf');
   // Musicista → spartito; oppure brano senza accordi ma con spartito → spartito
   if (firstScore && (state.prefs.role === 'musicista' || !hasChordContent(song))) return firstScore.id;
@@ -292,6 +306,36 @@ function nextView(song, key){
 }
 function viewBtnLabel(v){
   return v.kind === 'chordpro' ? '♪ txt &amp; chrds' : '📄 ' + esc(v.label);
+}
+/* Pulsante del palco: con 2 viste passa direttamente all'altra; con 3 o più apre l'elenco. */
+function pickerLabel(song, key){
+  const views = songViews(song);
+  if (views.length < 2) return '';
+  if (views.length === 2) return viewBtnLabel(nextView(song, key));
+  const cur = views.find(v => v.key === key) || views[0];
+  return viewBtnLabel(cur) + ' ▾';
+}
+function closeViewMenu(){ const m = document.querySelector('.viewmenu'); if (m) m.remove(); }
+function pickView(anchor, song, currentKey, onPick){
+  const views = songViews(song);
+  if (views.length < 2) return;
+  if (views.length === 2){ onPick(nextView(song, currentKey)); return; }
+  if (document.querySelector('.viewmenu')){ closeViewMenu(); return; }
+  const m = document.createElement('div');
+  m.className = 'viewmenu'; m.setAttribute('role', 'menu');
+  m.innerHTML = views.map(v =>
+    `<button class="btn small ${v.key === currentKey ? 'primary' : 'ghost'}" role="menuitem" data-k="${esc(v.key)}">${viewBtnLabel(v)}</button>`).join('');
+  const r = anchor.getBoundingClientRect();
+  m.style.top = Math.round(r.bottom + 6) + 'px';
+  m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+  document.body.appendChild(m);
+  m.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-k]'); if (!b) return;
+    closeViewMenu(); onPick(views.find(v => v.key === b.dataset.k));
+  });
+  setTimeout(() => document.addEventListener('click', function off(ev){
+    if (!m.contains(ev.target)){ closeViewMenu(); document.removeEventListener('click', off, true); }
+  }, true), 0);
 }
 function currentView(song){
   const views = songViews(song);
@@ -512,7 +556,6 @@ async function openSong(id, fromSetlistId, opts){
   state.currentSong = await db.getSong(id);
   state.songViewKey = defaultViewKey(state.currentSong);
   state._scrollSongTop = true;   // all'apertura parti sempre dalla prima riga
-  state._scrollToMedia = !!opts.landMedia;   // musicista da notifica: atterra sul primo allegato
   render();
 }
 /* Registro temporaneo dei PDF da disegnare (il dataUrl è troppo grande per un attributo). */
@@ -589,13 +632,6 @@ function hydratePdfs(root){
     if (src){ el.dataset.done = '1'; renderPdfDoc(el, src); }
   });
 }
-function viewChips(song){
-  const views = songViews(song);
-  if (views.length < 2) return '';
-  return `<div class="chips viewchips">` + views.map(v =>
-    `<button class="chip ${state.songViewKey===v.key?'on':''}" data-view="${esc(v.key)}">${esc(v.label)}</button>`
-  ).join('') + `</div>`;
-}
 /* Riquadro "conflitto di sincronizzazione": il brano è cambiato sia qui sia sul cloud. */
 const CONFLICT_LABELS = { title:'Titolo', artist:'Artista', key:'Tonalità', bpm:'BPM',
   capo:'Capo', transpose:'Tono', tags:'Tag', body:'Testo e accordi' };
@@ -624,21 +660,28 @@ function renderSong(){
   const song = state.currentSong;
   if (!song){ state.view='library'; return render(); }
   const t = song.transpose || 0;
-  // Mostra SEMPRE tutto: testo&accordi (se presenti) e, sotto, ogni spartito.
-  // Niente selettore di vista: è ridondante.
-  const hasChords = hasChordContent(song) || !(song.media && song.media.length);
+  // Una vista alla volta (testo & accordi, oppure uno spartito), scelta con le linguette.
+  // Si disegna solo la vista aperta: un PDF si carica quando apri la sua linguetta.
+  const views = songViews(song);
+  if (!views.some(v => v.key === state.songViewKey)) state.songViewKey = views[0].key;
+  const active = state.songViewKey;
+  const hasChords = views.some(v => v.kind === 'chordpro');
   const S = sync.syncState();
   const canLive = GIG || (S.online && S.signedIn && (S.role === 'editor' || S.role === 'viewer'));
-  const scores = (song.media || []).filter(m => m.kind === 'image' || m.kind === 'pdf');
-  const scoreBtns = scores.map(m =>
-    `<button class="btn small scorebtn" data-goscore="${esc(m.id)}" title="Vai allo spartito">📄 ${esc(m.role || m.name || 'Spartito')}</button>`).join('');
   const bandHtml = canLive
     ? `<button class="btn small bandbtn" data-band="1" title="Notifica questo brano alla band">🔔 band</button>`
     : '';
-  let body = '';
-  if (hasChords){
+  const bandInBar = views.length > 1 || !hasChords;   // altrimenti resta nella riga Tono/Reset
+  const tabs = views.length > 1
+    ? `<div class="viewtabs" role="tablist">` + views.map(v =>
+        `<button class="chip ${v.key === active ? 'on' : ''}" role="tab" aria-selected="${v.key === active}" data-view="${esc(v.key)}">${viewBtnLabel(v)}</button>`
+      ).join('') + `</div>`
+    : '';
+  const bar = (tabs || (bandInBar && bandHtml)) ? `<div class="viewbar">${tabs}${bandInBar ? bandHtml : ''}</div>` : '';
+  const paneHtml = v => {
+    if (v.kind !== 'chordpro') return mediaHtml(v.media);
     const { html, targetKey } = renderSheet(song);
-    body += `
+    return `
      <div class="controls">
        <span class="seclabel">txt &amp; chrds</span>
        <div class="ctl"><span class="lbl">Tono</span>
@@ -647,17 +690,14 @@ function renderSong(){
          <button class="btn sq small" data-tr="1">+</button>
        </div>
        <button class="btn small" data-reset="1">Reset</button>
-       ${scoreBtns}
-       ${bandHtml}
+       ${bandInBar ? '' : bandHtml}
      </div>
      <div class="sheet">${html}</div>`;
-  } else if (bandHtml){
-    body += `<div class="controls controls-bandonly">${bandHtml}</div>`;
-  }
-  for (const m of (song.media || [])){
-    const lab = m.role || m.name || (m.kind === 'pdf' ? 'Spartito PDF' : 'Spartito');
-    const back = hasChords ? `<button class="btn small ghost" data-gotext="1">↑ txt &amp; chrds</button>` : '';
-    body += `<div class="mediablock" data-mb="${esc(m.id || '')}"><div class="mbhead"><span class="seclabel alt">${esc(lab)}</span>${back}</div>${mediaHtml(m)}</div>`;
+  };
+  let body = bar;
+  for (const v of views){
+    const on = v.key === active;
+    body += `<div class="viewpane" data-pane="${esc(v.key)}" ${on ? 'data-filled="1"' : 'hidden'}>${on ? paneHtml(v) : ''}</div>`;
   }
   const backSvg = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 3.5 L2.5 12 L11 20.5 V15.2 H21 V8.8 H11 Z"/></svg>`;
   $app.innerHTML = topbar(
@@ -683,13 +723,8 @@ function renderSong(){
   // scroll); nei ri-disegni (cambio Tono/accordi) lascia lo scroll dov'è.
   if (state._scrollSongTop){
     state._scrollSongTop = false;
-    const wantMedia = state._scrollToMedia; state._scrollToMedia = false;
-    const firstMedia = wantMedia ? $app.querySelector('.mediablock') : null;
-    if (firstMedia){ firstMedia.scrollIntoView({ block: 'start' }); }
-    else {
-      window.scrollTo(0, 0);
-      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
-    }
+    window.scrollTo(0, 0);
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
   }
   bindNav();
   $app.querySelectorAll('[data-cf]').forEach(b => b.onclick = async () => {
@@ -706,16 +741,6 @@ function renderSong(){
     toast(choice === 'cloud' ? 'Versione del cloud ripristinata' : 'Tenuta la tua versione');
     render();
   });
-  $app.querySelectorAll('[data-goscore]').forEach(b => b.onclick = () => {
-    state.songViewKey = b.dataset.goscore;           // FULLpage aprirà questo spartito
-    const el = [...$app.querySelectorAll('.mediablock')].find(x => x.dataset.mb === b.dataset.goscore);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-  $app.querySelectorAll('[data-gotext]').forEach(b => b.onclick = () => {
-    state.songViewKey = 'chords';
-    const top = $app.querySelector('.controls') || $app.querySelector('.songhead');
-    if (top) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
   const bandBtn = $app.querySelector('[data-band]');
   if (bandBtn) bandBtn.onclick = async () => {
     bandBtn.disabled = true;
@@ -729,17 +754,35 @@ function renderSong(){
   $app.querySelector('[data-perform]').onclick = () => startPerform([song], 0);
   $app.querySelector('[data-share]').onclick = () => shareSongMenu(song);
   $app.querySelector('[data-addscore]').onclick = () => { _pendingScoreSong = song; document.getElementById('scoreFile').click(); };
-  const sheetEl = $app.querySelector('.sheet');
-  if (sheetEl) enablePinchZoom(sheetEl);            // pinch-to-zoom sul testo
-  hydratePdfs($app);                                // disegna eventuali spartiti PDF
-  if (hasChords){
-    $app.querySelector('[data-tr="-1"]').onclick = () => adjust('transpose', -1);
-    $app.querySelector('[data-tr="1"]').onclick = () => adjust('transpose', 1);
-    $app.querySelector('[data-reset]').onclick = async () => {
-      song.transpose = 0; await db.putSong(song); render();
-      try { sync.pushSongNow(song); } catch(e){}
-    };
-  }
+  const bindPane = pane => {
+    const sheetEl = pane.querySelector('.sheet');
+    if (sheetEl) enablePinchZoom(sheetEl);          // pinch-to-zoom sul testo
+    hydratePdfs(pane);                              // disegna lo spartito PDF di QUESTA vista
+    const tm = pane.querySelector('[data-tr="-1"]');
+    if (tm){
+      tm.onclick = () => adjust('transpose', -1);
+      pane.querySelector('[data-tr="1"]').onclick = () => adjust('transpose', 1);
+      pane.querySelector('[data-reset]').onclick = async () => {
+        song.transpose = 0; await db.putSong(song); render();
+        try { sync.pushSongNow(song); } catch(e){}
+      };
+    }
+  };
+  const paneEl = key => [...$app.querySelectorAll('.viewpane')].find(x => x.dataset.pane === key);
+  bindPane(paneEl(active));
+  $app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+    const key = b.dataset.view, v = views.find(x => x.key === key);
+    if (!v || key === state.songViewKey) return;
+    state.songViewKey = key; rememberPart(v);
+    $app.querySelectorAll('[data-view]').forEach(x => {
+      const on = x.dataset.view === key; x.classList.toggle('on', on); x.setAttribute('aria-selected', on);
+    });
+    $app.querySelectorAll('.viewpane').forEach(x => { x.hidden = x.dataset.pane !== key; });
+    const pane = paneEl(key);
+    if (!pane.dataset.filled){ pane.dataset.filled = '1'; pane.innerHTML = paneHtml(v); bindPane(pane); }
+    const barEl = $app.querySelector('.viewbar');
+    if (barEl && barEl.getBoundingClientRect().top < 0) barEl.scrollIntoView({ block: 'start' });
+  });
   if (song.bpm){
     const tEl = $app.querySelector('#tempoDot');
     startPulse(tEl.querySelector('.dot'), song.bpm);
@@ -1197,7 +1240,7 @@ function scalettaBlockFor(song, pos, total, viewKey){
       <span class="st">${esc(song.title||'Senza titolo')}</span>
       ${targetKey?`<span class="keytag">${esc(targetKey)}</span>`:''}
       ${song.bpm?`<span class="bpmlbl">♩=${song.bpm}</span>`:''}
-      ${nv?`<button class="btn small viewbtn" data-sv="${pos-1}" data-key="${esc(nv.key)}">${viewBtnLabel(nv)}</button>`:''}
+      ${nv?`<button class="btn small viewbtn" data-sv="${pos-1}" data-cur="${esc(view.key)}">${pickerLabel(song, view.key)}</button>`:''}
     </div>
     ${inner}
   </section>`;
@@ -1231,12 +1274,14 @@ function startScaletta(list, name){
   performEl.querySelector('#p-scroll').addEventListener('click', ev => {
     const b = ev.target.closest('[data-sv]'); if (!b) return;
     const i = Number(b.dataset.sv), sec = b.closest('.scaletta-song');
-    state.perform.viewKeys[list[i].id] = b.dataset.key;
-    const tmp = document.createElement('div');
-    tmp.innerHTML = scalettaBlockFor(list[i], i + 1, list.length, b.dataset.key);
-    const fresh = tmp.firstElementChild;
-    sec.replaceWith(fresh); hydratePdfs(fresh);
-    fresh.scrollIntoView({ block: 'start' });
+    pickView(b, list[i], b.dataset.cur, v => {
+      state.perform.viewKeys[list[i].id] = v.key; rememberPart(v);
+      const tmp = document.createElement('div');
+      tmp.innerHTML = scalettaBlockFor(list[i], i + 1, list.length, v.key);
+      const fresh = tmp.firstElementChild;
+      sec.replaceWith(fresh); hydratePdfs(fresh);
+      fresh.scrollIntoView({ block: 'start' });
+    });
   });
   enablePinchZoom(performEl.querySelector('#p-scroll'));
   document.addEventListener('keydown', performKey, true);
@@ -1270,7 +1315,7 @@ function buildPerform(){
       <div class="pt">${esc(song.title||'Senza titolo')}${targetKey?` · <span class="keytag">${esc(targetKey)}</span>`:''}</div>
       ${p.list.length>1?`<span class="posbadge">${p.index+1}/${p.list.length}</span>`:''}
       ${song.bpm?`<span class="tempo" id="p-tempo" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">${song.bpm}</span></span>`:''}
-      ${nv?`<button class="btn small viewbtn" id="p-view">${viewBtnLabel(nv)}</button>`:''}
+      ${nv?`<button class="btn small viewbtn" id="p-view">${pickerLabel(song, view.key)}</button>`:''}
       <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
     </div>
     <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
@@ -1288,11 +1333,11 @@ function buildPerform(){
   performEl.querySelector('#p-next').onclick = () => gotoSong(+1);
   performEl.querySelector('#p-auto').onclick = toggleAutoscroll;
   const pv = performEl.querySelector('#p-view');
-  if (pv) pv.onclick = () => {
-    p.viewKeys[song.id] = nv.key;
-    if (song.id === state.songId) state.songViewKey = nv.key;
+  if (pv) pv.onclick = () => pickView(pv, song, view.key, v => {
+    p.viewKeys[song.id] = v.key; rememberPart(v);
+    if (song.id === state.songId) state.songViewKey = v.key;
     stopAutoscroll(); buildPerform();
-  };
+  });
   enablePinchZoom(performEl.querySelector('#p-scroll'));   // pinch-to-zoom anche sul palco
   if (song.bpm){
     const tEl = performEl.querySelector('#p-tempo');
@@ -1366,6 +1411,7 @@ function renderSettings(){
          <button data-role="cantante" aria-pressed="${p.role==='cantante'}">🎤 Cantante → accordi</button>
          <button data-role="musicista" aria-pressed="${p.role==='musicista'}">🎷 Musicista → spartito</button>
        </div>
+       <span class="hint">L'app ricorda l'ultima parte che apri${p.part ? ` (ora: <b>${p.part === 'chords' ? 'testo &amp; accordi' : esc(p.part)}</b>)` : ''}: i brani che la hanno si aprono lì. Scegliere un ruolo la azzera.</span>
      </label>
      <label class="field"><span>Tema</span>
        <div class="seg" id="theme">
@@ -1410,7 +1456,7 @@ function renderSettings(){
    </div>`;
   bindNav();
   $app.querySelectorAll('#role button').forEach(b => b.onclick = () => {
-    p.role = b.dataset.role; savePrefs(); render();
+    p.role = b.dataset.role; p.part = ''; savePrefs(); render();
   });
   $app.querySelectorAll('#theme button').forEach(b => b.onclick = () => {
     p.theme = b.dataset.theme; savePrefs(); render();

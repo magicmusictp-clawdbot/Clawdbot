@@ -339,8 +339,15 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   background:var(--surface-2); padding:8px; border-radius:8px; }
 .pill.pill-warn{ background:#e0a100; color:#000; border-color:transparent; }
 
-/* Pulsanti "📄 spartito": richiamano lo spartito anche in modalità cantante (v39) */
-.btn.scorebtn{ font-weight:700; }
-.mbhead{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:20px 0 8px; }
-.mbhead .seclabel.alt{ margin:0; }
+/* Linguette delle viste del brano (testo & accordi / spartiti), v40 */
+.viewbar{ display:flex; align-items:center; gap:8px; margin:12px 0 4px; }
+.viewtabs{ display:flex; gap:8px; overflow-x:auto; flex:1; min-width:0; padding:2px 0;
+  scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.viewtabs::-webkit-scrollbar{ display:none; }
+.viewtabs .chip{ flex:0 0 auto; white-space:nowrap; }
+.viewbar .bandbtn{ margin-left:auto; flex:0 0 auto; }
 .btn.viewbtn{ font-weight:700; white-space:nowrap; }
+.viewmenu{ position:fixed; z-index:400; display:flex; flex-direction:column; gap:6px; padding:8px;
+  background:var(--surface); border:1px solid var(--border); border-radius:14px;
+  box-shadow:0 10px 30px rgba(0,0,0,.4); max-height:60vh; overflow-y:auto; min-width:180px; }
+.viewmenu .btn{ justify-content:flex-start; }
