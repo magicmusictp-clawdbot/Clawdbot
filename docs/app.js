@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v43';
+const APP_VERSION = 'v44';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -1868,10 +1868,25 @@ function renderAdminBox(box, st){
         <button class="btn" id="adm-sl-refresh">↻ Aggiorna repertori cloud</button>
         <button class="btn ghost danger" id="adm-sl-empty">🧹 Elimina tutti i vuoti (0 brani)</button>
       </div>
-      <div id="adm-setlists"><p class="hint">—</p></div>`;
+      <div id="adm-setlists"><p class="hint">—</p></div>
+      <div class="sep"></div>
+      <h3 style="font-size:15px">🛟 Ripristina la band da un backup</h3>
+      <p class="hint">Riporta sul database della band testo e dati dei brani (e l'ordine dei repertori)
+        di un file di backup. Prima viene salvata una copia dello stato attuale. Le modifiche fatte
+        dopo quel backup andranno perse. I brani eliminati si recuperano dal cestino qui sotto.</p>
+      <div class="row"><button class="btn" id="adm-restore">🛟 Scegli il backup…</button></div>
+      <p class="hint" id="adm-restore-msg"></p>
+      <div class="sep"></div>
+      <h3 style="font-size:15px">♻️ Cestino brani</h3>
+      <p class="hint">Brani eliminati dall'archivio condiviso. «Ripristina» li riporta a tutta la band
+        (testo, dati e spartiti compresi) al prossimo sync.</p>
+      <div class="row"><button class="btn" id="adm-trash">↻ Mostra brani eliminati</button></div>
+      <div id="adm-trashlist"><p class="hint">—</p></div>`;
     box.querySelector('#adm-refresh').onclick = () => loadAdminLists(box);
     box.querySelector('#adm-sl-refresh').onclick = () => loadCloudSetlists(box);
     box.querySelector('#adm-sl-empty').onclick = () => deleteEmptyCloudSetlists(box);
+    box.querySelector('#adm-trash').onclick = () => loadTrash(box);
+    box.querySelector('#adm-restore').onclick = () => restoreBandFlow(box);
     const addv = box.querySelector('#adm-add-v');
     const adde = box.querySelector('#adm-add-e');
     const doAdd = async (role) => {
@@ -1967,6 +1982,51 @@ async function loadAdminLists(box){
   loadCloudSetlists(box);
 }
 
+// Ripristino della band da un backup: copia di sicurezza, riepilogo, conferma, caricamento.
+function restoreBandFlow(box){
+  const msg = box.querySelector('#adm-restore-msg');
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    const file = inp.files[0]; if (!file) return;
+    let data;
+    try { data = JSON.parse(await file.text()); if (!Array.isArray(data.songs)) throw new Error('manca l\'elenco dei brani'); }
+    catch(e){ alert('File non valido: ' + e.message); return; }
+    const when = data.exported ? new Date(data.exported).toLocaleString() : 'data sconosciuta';
+    if (!confirm(`Ripristinare la band dal backup del ${when} (${data.songs.length} brani)?\n\n` +
+      'Prima scarico una copia dello stato attuale. Poi testo e dati dei brani tornano come nel backup per tutti.')) return;
+    try {
+      msg.textContent = 'Salvo una copia dello stato attuale…';
+      downloadJson(await db.exportAll(), `offsong-prima-del-ripristino-${new Date().toISOString().slice(0,16).replace(':','')}.json`);
+      msg.textContent = 'Ripristino in corso…';
+      const r = await sync.restoreLibraryFromBackup(data);
+      await refreshData();
+      msg.textContent = `✅ Ripristinati ${r.restored} brani (${r.same} già uguali), ${r.setlists} repertori.` +
+        (r.missing.length ? ` Non presenti (eliminati? vedi il cestino): ${r.missing.length}.` : '');
+      toast('Ripristino completato');
+    } catch(e){ msg.textContent = '❌ ' + (e.message || e.code); }
+  };
+  inp.click();
+}
+async function loadTrash(box){
+  const el = box.querySelector('#adm-trashlist');
+  el.innerHTML = '<p class="hint">Carico…</p>';
+  try {
+    const list = await sync.listDeletedSongs();
+    if (!list.length){ el.innerHTML = '<p class="hint">Il cestino è vuoto.</p>'; return; }
+    el.innerHTML = list.map(t => `<div class="row" style="align-items:center;margin:6px 0">
+        <div style="flex:1;min-width:160px"><b>${esc(t.title)}</b>${t.artist ? ' · ' + esc(t.artist) : ''}
+          <div class="hint">eliminato ${t.at ? new Date(t.at).toLocaleString() : '—'}${t.atts ? ' · ' + t.atts + ' spartiti' : ''}</div></div>
+        <button class="btn small" data-restore="${esc(t.shareId)}">♻️ Ripristina</button></div>`).join('');
+    el.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
+      const t = list.find(x => x.shareId === b.dataset.restore);
+      if (!confirm(`Ripristinare «${t.title}» per tutta la band?`)) return;
+      b.disabled = true; b.textContent = 'Ripristino…';
+      try { await sync.restoreSongShared(t.shareId); await refreshData(); toast('Ripristinato: ' + t.title); loadTrash(box); }
+      catch(e){ alert('Errore: ' + (e.message || e.code)); b.disabled = false; b.textContent = '♻️ Ripristina'; }
+    });
+  } catch(e){ el.innerHTML = `<p class="hint" style="color:var(--danger)">Impossibile leggere il cestino: ${esc(e.message || e.code)}</p>`; }
+}
 async function loadCloudSetlists(box){
   const el = box.querySelector('#adm-setlists');
   if (!el) return;

@@ -27,7 +27,8 @@ export async function setDoc(ref, data, opts){
   for (const [k, v] of Object.entries(data)) d[k] = (v === SERVER_TS) ? new Timestamp(++clock) : clone(v);
   const prev = store.get(ref.path);
   // Come le regole F0-2 (ID05): un editor non riscrive una tombstone. Attivo con __fsEnforceTombstones.
-  if (globalThis.__fsEnforceTombstones && prev && prev.deleted === true && /^(songs|setlists)\/[^/]+$/.test(ref.path)){
+  const asAdmin = !!(globalThis.__fsUser && globalThis.__fsUser.admin);   // come le regole: l'admin può
+  if (globalThis.__fsEnforceTombstones && !asAdmin && prev && prev.deleted === true && /^(songs|setlists)\/[^/]+$/.test(ref.path)){
     const err = new Error('Missing or insufficient permissions.'); err.code = 'permission-denied'; throw err;
   }
   store.set(ref.path, (opts && opts.merge && prev) ? { ...prev, ...d } : d);
@@ -42,6 +43,7 @@ export async function getDocs(q){
       const v = data[w.field];
       const a = v instanceof Timestamp ? v.ms : v, b = w.value instanceof Timestamp ? w.value.ms : w.value;
       if (w.op === '>' && !(a > b)) ok = false;
+      if (w.op === '==' && !(a === b)) ok = false;
     }
     if (ok) docs.push(snap(p, data));
   }

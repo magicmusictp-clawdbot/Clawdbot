@@ -148,3 +148,51 @@ test('11. vecchia copia offline di un brano e un repertorio cancellati: nessuna 
     assert.equal(cloud('s11b').body, 'v2 di B', 'il resto del push non si interrompe');
   } finally { globalThis.__fsEnforceTombstones = false; }
 });
+
+test('12. cestino: l\'admin ripristina un brano eliminato e torna a tutti, spartito compreso', async () => {
+  const { ADMIN_EMAIL } = await import('../../docs/firebase-config.js');
+  globalThis.__fsUser = { uid: 'u-admin', email: ADMIN_EMAIL, admin: true };
+  globalThis.__fsEnforceTombstones = true;
+  try {
+    await newSong(A, 's12', { body: 'da salvare', media: [{ id: 'att12', role: 'Sax', kind: 'image', name: 'sax.png', mime: 'image/png', dataUrl: 'data:image/png;base64,CCCC' }] });
+    await syncDev(A); await syncDev(B);
+    await A.sync.deleteSongShared('s12');
+    await syncDev(A); await syncDev(B);
+    assert.equal(await bySid(B, 's12'), undefined, 'eliminato per tutti');
+    const trash = await A.sync.listDeletedSongs();
+    assert.ok(trash.some(t => t.shareId === 's12' && t.atts === 1));
+    await A.sync.restoreSongShared('s12');
+    await syncDev(A); await syncDev(B);
+    assert.equal(cloud('s12').deleted, false);
+    const b = await bySid(B, 's12');
+    assert.equal(b.body, 'da salvare');
+    assert.ok((b.media || []).some(m => m.id === 'att12' && m.dataUrl), 'spartito riscaricato');
+    assert.ok(!(await A.sync.listDeletedSongs()).some(t => t.shareId === 's12'));
+  } finally { globalThis.__fsUser = null; globalThis.__fsEnforceTombstones = false; }
+});
+
+test('13. ripristino della band da un backup: torna a tutti, senza conflitti', async () => {
+  const { ADMIN_EMAIL } = await import('../../docs/firebase-config.js');
+  await newSong(A, 's13', { body: 'buono', key: 'C' });
+  const x = await bySid(A, 's13');
+  await A.db.putSetlist({ id: A.db.uid(), shareId: 'sc13', name: 'SERATA 13', kind: 'scaletta', songIds: [x.id, (await bySid(A, 's1')).id] });
+  await syncDev(A); await syncDev(B);
+  const backup = await A.db.exportAll();
+  await edit(B, 's13', { body: 'rovinato', key: 'D' });
+  const sl = (await B.db.allSetlists()).find(s => s.shareId === 'sc13'); sl.songIds = [...sl.songIds].reverse(); await B.db.putSetlist(sl);
+  await syncDev(B); await syncDev(A);
+  assert.equal(cloud('s13').body, 'rovinato');
+  // l'admin entra (editor) e ripristina dal backup
+  globalThis.__fsUser = { uid: 'u-admin', email: ADMIN_EMAIL, admin: true };
+  try {
+    await A.sync.enableSync();
+    for (let i = 0; i < 50 && (A.sync.syncState().role !== 'editor' || A.sync.syncState().syncing); i++) await new Promise(r => setTimeout(r, 10));
+    const r = await A.sync.restoreLibraryFromBackup(backup);
+    assert.ok(r.restored >= 1 && r.setlists >= 1, JSON.stringify(r));
+    assert.equal(cloud('s13').body, 'buono'); assert.equal(cloud('s13').key, 'C');
+    assert.deepEqual(store().get('setlists/sc13').songIds, ['s13', 's1']);
+    await syncDev(B);
+    const b = await bySid(B, 's13');
+    assert.equal(b.body, 'buono'); assert.equal(b.conflict, undefined);
+  } finally { globalThis.__fsUser = null; }
+});

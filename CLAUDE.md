@@ -13,7 +13,12 @@ dal ramo di sviluppo. Il mandato vincolante è `MANDATO.md`; lo stato e i rischi
      e `npm run test:rules` se cambiano le regole);
   4. prepara il commit con titolo `<cosa cambia> (vNN)` e un corpo in italiano che spieghi
      cosa cambia per chi usa l'app e come è stato verificato;
-  5. fai il push sul ramo di sviluppo.
+  5. fai il push sul ramo di sviluppo;
+  6. aggiungi la release al **registro** in `BACKUP.md` §2 (versione, data, commit, cosa cambia).
+- **Nessun lavoro resta fuori da un commit per più di 24 ore**: anche se non è finito, va in un
+  commit `WIP: …` con push sul ramo di sviluppo.
+- Le procedure di `BACKUP.md` §4 devono restare vere: se una modifica cambia come si salva o si
+  ripristina qualcosa, aggiorna la procedura nello stesso commit.
 - Non committare mai `docs/library.json`, `brain/www/library.json`, `brain/config.json`, `node_modules/`.
 - Le regole Firebase si pubblicano solo dalla Console, e solo il proprietario può farlo.
 - Budget ricorrente 0 €: niente piano Blaze, carte o servizi a pagamento senza consenso esplicito.

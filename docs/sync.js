@@ -593,6 +593,70 @@ export async function deleteSongShared(shareId){
   await fs.setDoc(fs.doc(dbInst, 'songs', shareId), { deleted: true, updatedAt: fs.serverTimestamp() }, { merge: true });
 }
 
+/* RIPRISTINO DELLA BAND DA UN BACKUP (editor/admin, online).
+   Reimportare un backup con "Importa" NON basta: il file porta con sé la firma di sync del
+   giorno del backup, quindi il brano non viene ricaricato e il cloud resta com'è.
+   Qui invece: 1) si scarica lo stato attuale del cloud (diventa la base),
+   2) testo e dati dei brani del backup si applicano come una modifica normale,
+   3) si carica tutto. Brani eliminati nel frattempo: si ripristinano dal cestino.
+   Gli allegati non si perdono: le modifiche non li cancellano mai dal cloud. */
+export async function restoreLibraryFromBackup(data){
+  if (!S.online || S.role !== 'editor') throw new Error('Serve un editor collegato a internet.');
+  if (!data || !Array.isArray(data.songs)) throw new Error('File non valido: manca l\'elenco dei brani.');
+  await pullAll();                                          // base = cloud di adesso
+  const locals = await db.allSongs();
+  const byShare = new Map(locals.filter(s => s.shareId).map(s => [s.shareId, s]));
+  const backupIdToShare = new Map(data.songs.map(b => [b.id, b.shareId]));
+  const r = { restored: 0, same: 0, missing: [], setlists: 0 };
+  for (const b of data.songs){
+    const l = b.shareId && byShare.get(b.shareId);
+    if (!l){ r.missing.push(b.title || '?'); continue; }
+    const bf = songFields(b);
+    if (l.conflict){ l.syncBase = l.conflict.cloud; l.syncSig = l.conflict.cloudSig; delete l.conflict; }
+    if (sameFields(songFields(l), bf)){ await db.putSong(l); r.same++; continue; }
+    Object.assign(l, bf);
+    await db.putSong(l); r.restored++;
+  }
+  // Repertori e scalette: ordine dei brani come nel backup (per shareId).
+  const localIdOf = new Map([...byShare].map(([sh, s]) => [sh, s.id]));
+  const sls = await db.allSetlists();
+  for (const bs of (data.setlists || [])){
+    const l = bs.shareId && sls.find(x => x.shareId === bs.shareId);
+    if (!l) continue;
+    const ids = (bs.songIds || []).map(id => localIdOf.get(backupIdToShare.get(id) || id)).filter(Boolean);
+    if (JSON.stringify(ids) !== JSON.stringify(l.songIds || []) || (bs.name || '') !== (l.name || '')){
+      l.songIds = ids; if (bs.name) l.name = bs.name; await db.putSetlist(l); r.setlists++;
+    }
+  }
+  await pushAll();
+  return r;
+}
+
+/* CESTINO (admin): brani eliminati dal cloud. Eliminare lascia il documento con tutti i
+   campi e gli allegati e aggiunge solo il segno "deleted": ripristinare vuol dire toglierlo
+   (le regole lo permettono solo all'admin). Al sync successivo il brano torna a tutti.
+   Reimportare un backup NON basta: il brano tornerebbe solo su questo dispositivo. */
+export async function listDeletedSongs(){
+  const { fs, dbInst, authInst } = await loadSdk();
+  if (!isAdminUser(authInst.currentUser)) throw new Error('Solo l’admin può vedere il cestino.');
+  const snap = await fs.getDocs(fs.query(fs.collection(dbInst, 'songs'), fs.where('deleted', '==', true)));
+  const out = [];
+  for (const d of snap.docs){
+    const x = d.data() || {};
+    out.push({ shareId: d.id, title: x.title || '(senza titolo)', artist: x.artist || '',
+               at: tsMillis(x.updatedAt), atts: (x.att || []).length });
+  }
+  out.sort((a, b) => b.at - a.at);
+  return out;
+}
+export async function restoreSongShared(shareId){
+  if (!shareId) return;
+  const { fs, dbInst, authInst } = await loadSdk();
+  if (!isAdminUser(authInst.currentUser)) throw new Error('Solo l’admin può ripristinare.');
+  await fs.setDoc(fs.doc(dbInst, 'songs', shareId), { deleted: false, updatedAt: fs.serverTimestamp() }, { merge: true });
+  await syncNow();                                        // torna subito anche qui
+}
+
 /* Elimina un REPERTORIO specifico dal cloud (tombstone sul suo shareId; i vecchi
    documenti senza shareId si eliminano per nome). Durevole: ogni dispositivo lo
    ricorda e non lo ricarica. Solo l'admin. */
