@@ -50,7 +50,7 @@ Per trovare il commit di una versione: `git log --oneline --grep="(v43)"`.
 
 | Versione | Data | Commit | Cosa cambia |
 |---|---|---|---|
-| v44 | 2026-12-16 | (questo commit) | Cestino brani e «Ripristina la band da un backup» per l'admin; BACKUP.md |
+| v44 | 2026-12-16 | `b1a81f6` | Cestino brani e «Ripristina la band da un backup» per l'admin; BACKUP.md |
 | v43 | 2026-12-12 | `530782a` | Elenco brani e importazione BPM |
 | v42 | 2026-12-12 | `ab58f33` | Prova e produzione separate per indirizzo, scritta TEST |
 | v41 | 2026-12-12 | `52e8bd4` | Pallino del metronomo giallo |
