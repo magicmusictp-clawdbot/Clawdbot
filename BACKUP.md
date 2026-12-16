@@ -145,6 +145,9 @@ Altre modifiche senza versione (non cambiano l'app): F0-6 password del cervello
 4. Riaggiungi membri ed editor dall'elenco salvato (§1).
 5. Admin: importa il backup più recente e **Carica la mia libreria**.
 
+### I. Caso limite: iPad azzerati E sito o database spariti
+Si riparte dalla **capsula trimestrale**: procedura in §6.
+
 ## 5. Prova del ripristino
 
 Un backup che non si è mai provato non è un backup. **Una volta al mese** (5 minuti):
@@ -155,3 +158,49 @@ Un backup che non si è mai provato non è un backup. **Una volta al mese** (5 m
 | Data | File provato | Esito |
 |---|---|---|
 | | | |
+
+## 6. Capsula trimestrale (copia straordinaria congelata)
+
+Una volta ogni tre mesi (a gennaio, aprile, luglio, ottobre) si congela **tutto**: codice
+dell'app e del cervello, libreria con gli spartiti, procedure. Serve per il caso limite: iPad
+azzerati, e insieme sito, GitHub o database non disponibili. Dalla capsula si riparte con un
+qualsiasi computer o il Realme, anche **senza internet**.
+
+### Cosa contiene
+| Pezzo | Chi lo fa | Dove |
+|---|---|---|
+| Segnaposto Git `capsula-AAAA-Qn` sul commit del trimestre | l'agente di sviluppo | GitHub (non si sposta più) |
+| `capsula/AAAA-Qn.md`: versione, commit e impronta SHA-256 di ogni file | l'agente (`node tools/capsula.mjs`) | nel repo |
+| **ZIP del codice** del segnaposto (link nel file della capsula) | tu, dall'iPad | cartella della capsula |
+| **Esporta backup** completo (brani, repertori, spartiti) | tu, iPad dell'admin dopo un sync | cartella della capsula |
+| Screenshot di "Membri attuali" | tu | cartella della capsula |
+| Questo file in PDF (dalla pagina GitHub: Condividi → Stampa → salva PDF) | tu | cartella della capsula |
+
+### Come si fa (15 minuti)
+1. Chiedi all'agente: **«crea la capsula del trimestre»**. Esegue i test, crea
+   `capsula/AAAA-Qn.md` e il segnaposto, e ti dà il link dello ZIP.
+2. Sull'iPad, app **File** → iCloud Drive → `OFFsong-Backup` → crea la cartella
+   `OFFsong-Capsula-AAAA-Qn`.
+3. Salvaci: lo ZIP del codice (apri il link, scarica), l'**Esporta backup** dell'iPad
+   dell'admin (dopo un sync completo), lo screenshot dei membri e il PDF di questo file.
+4. Copia la cartella **anche fuori da iCloud**: chiavetta USB, Mac o Google Drive.
+5. Tieni le capsule degli **ultimi 4 trimestri** (un anno).
+
+### Ripristino dal caso limite (⏱ 30–60 minuti)
+1. **Rimetti in piedi l'app senza internet:** su un computer o sul Realme estrai lo ZIP ed
+   esegui `node brain/server.js` dentro la cartella estratta (serve solo Node.js). L'app è
+   subito disponibile in rete locale all'indirizzo che il programma stampa.
+2. **Controlla che la copia sia integra** (facoltativo, consigliato):
+   `node tools/capsula.mjs --verifica capsula/AAAA-Qn.md .` dentro la cartella estratta.
+3. **Libreria:** imposta la password del cervello (`node brain/server.js --password`), carica il
+   backup della capsula da `/admin`; oppure su ogni iPad **Importa backup** (su un iPad vuoto
+   va bene **OK** = sostituisci).
+4. **Con internet, con calma:** se il sito non c'è più, ripubblica la cartella `docs/` su
+   Cloudflare Pages; se il database non c'è più, procedura H con il backup della capsula;
+   se GitHub non c'è più, carica lo ZIP su un repo nuovo (procedura G).
+
+### Registro delle capsule
+| Trimestre | Segnaposto | Versione app | Cartella salvata (iCloud + seconda copia) | Prova di ripristino |
+|---|---|---|---|---|
+| | | | | |
+

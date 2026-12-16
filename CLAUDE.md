@@ -17,6 +17,10 @@ dal ramo di sviluppo. Il mandato vincolante è `MANDATO.md`; lo stato e i rischi
   6. aggiungi la release al **registro** in `BACKUP.md` §2 (versione, data, commit, cosa cambia).
 - **Nessun lavoro resta fuori da un commit per più di 24 ore**: anche se non è finito, va in un
   commit `WIP: …` con push sul ramo di sviluppo.
+- **Capsula trimestrale** (`BACKUP.md` §6): quando il proprietario chiede «crea la capsula del
+  trimestre», con l'albero pulito esegui tutti i test, poi `node tools/capsula.mjs`, committa
+  `capsula/AAAA-Qn.md`, crea il segnaposto `capsula-AAAA-Qn` su quel commit, invialo, compila il
+  registro delle capsule e dai al proprietario il link dello ZIP.
 - Le procedure di `BACKUP.md` §4 devono restare vere: se una modifica cambia come si salva o si
   ripristina qualcosa, aggiorna la procedura nello stesso commit.
 - Non committare mai `docs/library.json`, `brain/www/library.json`, `brain/config.json`, `node_modules/`.
