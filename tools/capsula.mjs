@@ -35,8 +35,9 @@ function create(){
 - Commit: \`${commit}\` (ramo \`${branch}\`)
 - Versione dell'app: **${ver}**
 - File: ${files.length}
-- Segnaposto Git: \`capsula-${q}\`
-- ZIP del codice: https://github.com/magicmusictp-clawdbot/Clawdbot/archive/refs/tags/capsula-${q}.zip
+- **ZIP del codice** (di questo commit, non cambia più):
+  https://github.com/magicmusictp-clawdbot/Clawdbot/archive/${commit}.zip
+- Segnaposto Git facoltativo: \`capsula-${q}\` (lo crea il proprietario da GitHub, vedi BACKUP.md §6)
 
 Verifica di una copia estratta:
 \`node tools/capsula.mjs --verifica capsula/${q}.md <cartella>\`

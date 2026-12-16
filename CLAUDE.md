@@ -19,8 +19,10 @@ dal ramo di sviluppo. Il mandato vincolante è `MANDATO.md`; lo stato e i rischi
   commit `WIP: …` con push sul ramo di sviluppo.
 - **Capsula trimestrale** (`BACKUP.md` §6): quando il proprietario chiede «crea la capsula del
   trimestre», con l'albero pulito esegui tutti i test, poi `node tools/capsula.mjs`, committa
-  `capsula/AAAA-Qn.md`, crea il segnaposto `capsula-AAAA-Qn` su quel commit, invialo, compila il
-  registro delle capsule e dai al proprietario il link dello ZIP.
+  `capsula/AAAA-Qn.md` e fai il push; scarica lo ZIP per commit da GitHub e verificalo con
+  `--verifica`; compila il registro delle capsule e dai al proprietario il link dello ZIP.
+  L'invio di tag da questo ambiente è rifiutato: il segnaposto con nome, se lo vuole, lo crea
+  il proprietario da GitHub.
 - Le procedure di `BACKUP.md` §4 devono restare vere: se una modifica cambia come si salva o si
   ripristina qualcosa, aggiorna la procedura nello stesso commit.
 - Non committare mai `docs/library.json`, `brain/www/library.json`, `brain/config.json`, `node_modules/`.

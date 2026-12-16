@@ -169,7 +169,7 @@ qualsiasi computer o il Realme, anche **senza internet**.
 ### Cosa contiene
 | Pezzo | Chi lo fa | Dove |
 |---|---|---|
-| Segnaposto Git `capsula-AAAA-Qn` sul commit del trimestre | l'agente di sviluppo | GitHub (non si sposta più) |
+| Commit del trimestre, con il **link dello ZIP per commit** (non cambia più) | l'agente di sviluppo | GitHub |
 | `capsula/AAAA-Qn.md`: versione, commit e impronta SHA-256 di ogni file | l'agente (`node tools/capsula.mjs`) | nel repo |
 | **ZIP del codice** del segnaposto (link nel file della capsula) | tu, dall'iPad | cartella della capsula |
 | **Esporta backup** completo (brani, repertori, spartiti) | tu, iPad dell'admin dopo un sync | cartella della capsula |
@@ -178,13 +178,16 @@ qualsiasi computer o il Realme, anche **senza internet**.
 
 ### Come si fa (15 minuti)
 1. Chiedi all'agente: **«crea la capsula del trimestre»**. Esegue i test, crea
-   `capsula/AAAA-Qn.md` e il segnaposto, e ti dà il link dello ZIP.
+   `capsula/AAAA-Qn.md`, scarica lo ZIP da GitHub per controllarlo e ti dà il link.
 2. Sull'iPad, app **File** → iCloud Drive → `OFFsong-Backup` → crea la cartella
    `OFFsong-Capsula-AAAA-Qn`.
 3. Salvaci: lo ZIP del codice (apri il link, scarica), l'**Esporta backup** dell'iPad
    dell'admin (dopo un sync completo), lo screenshot dei membri e il PDF di questo file.
 4. Copia la cartella **anche fuori da iCloud**: chiavetta USB, Mac o Google Drive.
 5. Tieni le capsule degli **ultimi 4 trimestri** (un anno).
+6. Facoltativo: segnaposto con nome su GitHub (l'agente non può crearlo da questo ambiente).
+   Su github.com, nel repo → **Releases** → **Draft a new release** → scrivi il nome
+   `capsula-AAAA-Qn` → **Target**: il commit indicato nel file della capsula → **Publish**.
 
 ### Ripristino dal caso limite (⏱ 30–60 minuti)
 1. **Rimetti in piedi l'app senza internet:** su un computer o sul Realme estrai lo ZIP ed
@@ -200,7 +203,7 @@ qualsiasi computer o il Realme, anche **senza internet**.
    se GitHub non c'è più, carica lo ZIP su un repo nuovo (procedura G).
 
 ### Registro delle capsule
-| Trimestre | Segnaposto | Versione app | Cartella salvata (iCloud + seconda copia) | Prova di ripristino |
+| Trimestre | Commit (ZIP) | Versione app | Cartella salvata (iCloud + seconda copia) | Prova di ripristino |
 |---|---|---|---|---|
-| | | | | |
+| 2026-Q4 | `fa5b5ce` | v44 | | ZIP da GitHub verificato (68/68) e avvio dell'app dalla copia estratta: OK, 16/12/2026 |
 
