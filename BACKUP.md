@@ -205,5 +205,5 @@ qualsiasi computer o il Realme, anche **senza internet**.
 ### Registro delle capsule
 | Trimestre | Commit (ZIP) | Versione app | Cartella salvata (iCloud + seconda copia) | Prova di ripristino |
 |---|---|---|---|---|
-| 2026-Q4 | `fa5b5ce` | v44 | | ZIP da GitHub verificato (68/68) e avvio dell'app dalla copia estratta: OK, 16/12/2026 |
+| 2026-Q4 | `fa5b5ce` | v44 | iCloud: cartella creata e ZIP salvato (16/12). Mancano: backup libreria, screenshot membri, PDF di BACKUP.md, seconda copia | ZIP da GitHub verificato (68/68) e avvio dell'app dalla copia estratta: OK, 16/12/2026 |
 
