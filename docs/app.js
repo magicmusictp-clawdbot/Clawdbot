@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v44';
+const APP_VERSION = 'v45';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -27,6 +27,9 @@ const state = {
   songs: [],
   setlists: [],
   query: '',
+  slQuery: '',         // ricerca nell'elenco dei repertori
+  inSlQuery: '',       // ricerca dentro un repertorio
+  inSlId: null,        // repertorio a cui si riferisce inSlQuery
   sort: 'title',       // title | artist | recent
   tagFilter: null,     // tag attivo nel filtro libreria
   songId: null,
@@ -451,34 +454,56 @@ function titleInitial(title){
   const t = stripArticle(title).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   return t.replace(/[^a-z0-9]/g, '').charAt(0) || '';
 }
+/* Ricerca brani (libreria, repertori, «+ Brani»): stessa regola ovunque.
+   UNA sola lettera = INIZIALE: tutti i brani che iniziano con quella
+   lettera (saltando l'articolo). Da due caratteri in poi cerca nel titolo,
+   poi nell'artista, poi nei tag; dentro ogni gruppo in ordine alfabetico. */
+function searchSongs(songs, query){
+  const q = (query || '').trim().toLowerCase();
+  if (!q) return songs;
+  const byTitle = (a,b) => (a.title||'').localeCompare(b.title||'','it',{sensitivity:'base'});
+  if (q.length === 1){
+    const want = q.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    return songs.filter(s => titleInitial(s.title) === want)
+      .sort((a,b) => stripArticle(a.title||'').localeCompare(stripArticle(b.title||''),'it',{sensitivity:'base'}));
+  }
+  // Rango di corrispondenza: 0 = titolo, 1 = artista, 2 = tag. Esclude il resto.
+  const rankOf = s => {
+    if ((s.title || '').toLowerCase().includes(q))  return 0;
+    if ((s.artist || '').toLowerCase().includes(q)) return 1;
+    if ((s.tags || []).some(t => (t||'').toLowerCase().includes(q))) return 2;
+    return 9;
+  };
+  return songs
+    .map(s => ({ s, r: rankOf(s) }))
+    .filter(x => x.r < 9)
+    .sort((a,b) => a.r - b.r || byTitle(a.s, b.s))
+    .map(x => x.s);
+}
+/* Casella di ricerca con ✕ (stesso aspetto della libreria). */
+function searchBoxHtml(id, value, placeholder){
+  return `<div class="searchbar">
+         <div class="qwrap">
+           <input class="input" id="${id}" type="search" enterkeyhint="search" autocomplete="off"
+             placeholder="${esc(placeholder)}" value="${esc(value||'')}">
+           <button class="qclear" id="${id}-x" title="Cancella" aria-label="Cancella ricerca" style="${value?'':'display:none'}">✕</button>
+         </div></div>`;
+}
+/* Collega la casella: onChange(testo) a ogni tasto; la ✕ svuota e rimette il fuoco. */
+function bindSearchBox(root, id, onChange){
+  const qi = root.querySelector('#' + id), qx = root.querySelector('#' + id + '-x');
+  if (!qi) return;
+  qi.oninput = () => { qx.style.display = qi.value ? '' : 'none'; onChange(qi.value); };
+  qx.onclick = () => { qi.value = ''; qx.style.display = 'none'; onChange(''); qi.focus(); };
+}
 function librarySongs(){
   const q = state.query.trim().toLowerCase();
   const byTitle = (a,b) => (a.title||'').localeCompare(b.title||'','it',{sensitivity:'base'});
-  const byStripped = (a,b) => stripArticle(a.title||'').localeCompare(stripArticle(b.title||''),'it',{sensitivity:'base'});
 
   // Filtro per tag selezionato (chip)
   let base = state.songs.filter(s => !(state.tagFilter && !(s.tags || []).includes(state.tagFilter)));
 
-  if (q){
-    // UNA sola lettera = INIZIALE: tutti i brani che iniziano con quella
-    // lettera (saltando l'articolo). Da due caratteri in poi, ricerca normale.
-    if (q.length === 1){
-      const want = q.normalize('NFD').replace(/[̀-ͯ]/g, '');
-      return base.filter(s => titleInitial(s.title) === want).sort(byStripped);
-    }
-    // Rango di corrispondenza: 0 = titolo, 1 = artista, 2 = tag. Esclude il resto.
-    const rankOf = s => {
-      if ((s.title || '').toLowerCase().includes(q))  return 0;
-      if ((s.artist || '').toLowerCase().includes(q)) return 1;
-      if ((s.tags || []).some(t => (t||'').toLowerCase().includes(q))) return 2;
-      return 9;
-    };
-    return base
-      .map(s => ({ s, r: rankOf(s) }))
-      .filter(x => x.r < 9)
-      .sort((a,b) => a.r - b.r || byTitle(a.s, b.s))   // prima i titoli, poi artisti, poi tag; dentro ogni gruppo in ordine alfabetico
-      .map(x => x.s);
-  }
+  if (q) return searchSongs(base, q);
 
   const cmp = {
     title:  byTitle,
@@ -988,28 +1013,65 @@ async function saveEditor(){
 /* ---- Repertori ---- */
 function renderSetlists(){
   const list = state.setlists.filter(sl => sl.kind !== 'scaletta');
-  const items = list.length ? list.map(sl => `
-    <div class="card" data-sl="${esc(sl.id)}">
-      <div class="grow"><div class="title">${esc(sl.name)}</div>
-      <div class="sub">${(sl.songIds||[]).length} brani</div></div>
-      <span class="pill">▶</span></div>`).join('')
-    : `<div class="empty"><div class="big">📋</div>Nessun repertorio. Creane uno per la serata.</div>`;
   $app.innerHTML = topbar(
     `<button class="btn ghost sq" data-go="library">‹</button> Repertori`,
     `<button class="btn ghost small" data-impsl="1">📋 Da elenco</button>
      <button class="btn primary small" data-newsl="1">+ Nuovo</button>`) +
     `<div class="content">
        <p class="hint" style="margin:0 2px 10px">Raccolta di brani in ordine alfabetico. Per l'ordine di esecuzione usa le 🎼 <b>Scalette</b>.</p>
-       <div class="list">${items}</div></div>`;
+       ${list.length ? searchBoxHtml('slq', state.slQuery, 'Cerca repertorio o brano…') : ''}
+       <div class="list"></div></div>`;
+  const listEl = $app.querySelector('.list');
+  const draw = () => {
+    if (!list.length){
+      listEl.innerHTML = `<div class="empty"><div class="big">📋</div>Nessun repertorio. Creane uno per la serata.</div>`;
+      return;
+    }
+    const shown = setlistsMatching(list, state.slQuery);
+    listEl.innerHTML = shown.length ? shown.map(({ sl, hits }) => `
+    <div class="card" data-sl="${esc(sl.id)}">
+      <div class="grow"><div class="title">${esc(sl.name)}</div>
+      <div class="sub">${(sl.songIds||[]).length} brani${hits.length
+        ? ' · contiene ' + hits.slice(0,3).map(h => '«' + esc(h.title||'Senza titolo') + '»').join(', ') + (hits.length > 3 ? ' e altri ' + (hits.length-3) : '')
+        : ''}</div></div>
+      <span class="pill">▶</span></div>`).join('')
+      : `<div class="empty">Nessun repertorio trovato.</div>`;
+    listEl.querySelectorAll('[data-sl]').forEach(c => c.onclick = () => openSetlist(c.dataset.sl, state.slQuery));
+  };
+  draw();
+  bindSearchBox($app, 'slq', v => { state.slQuery = v; draw(); });
   bindNav();
   $app.querySelector('[data-newsl]').onclick = async () => {
     const name = prompt('Nome del repertorio:', 'Repertorio ' + new Date().toLocaleDateString('it-IT'));
     if (!name) return;
     const sl = await db.putSetlist({ name, songIds: [] });
-    await refreshData(); state.setlistId = sl.id; state.view = 'setlist'; render();
+    await refreshData(); openSetlist(sl.id);
   };
   $app.querySelector('[data-impsl]').onclick = () => importSetlistSheet();
-  $app.querySelectorAll('[data-sl]').forEach(c => c.onclick = () => { state.setlistId = c.dataset.sl; state.view='setlist'; render(); });
+}
+/* Repertori che corrispondono alla ricerca: per nome, oppure perché contengono
+   brani che corrispondono (con 2+ caratteri, come nella libreria). */
+function setlistsMatching(list, query){
+  const q = (query || '').trim().toLowerCase();
+  if (!q) return list.map(sl => ({ sl, hits: [] }));
+  const out = [];
+  for (const sl of list){
+    if ((sl.name || '').toLowerCase().includes(q)){ out.push({ sl, hits: [] }); continue; }
+    if (q.length < 2) continue;
+    const songs = (sl.songIds||[]).map(id => state.songs.find(s => s.id === id)).filter(Boolean);
+    const hits = searchSongs(songs, q);
+    if (hits.length) out.push({ sl, hits });
+  }
+  return out;
+}
+/* Apre un repertorio; se arrivo da una ricerca per brano, la porto dentro. */
+function openSetlist(id, carryQuery){
+  const sl = state.setlists.find(x => x.id === id);
+  const q = (carryQuery || '').trim();
+  const nameHit = sl && q && (sl.name || '').toLowerCase().includes(q.toLowerCase());
+  state.inSlId = id;
+  state.inSlQuery = (q.length >= 2 && !nameHit) ? q : '';
+  state.setlistId = id; state.view = 'setlist'; render();
 }
 function renderScalettas(){
   const list = state.setlists.filter(sl => sl.kind === 'scaletta');
@@ -1128,7 +1190,10 @@ function renderSetlist(){
   let songs = (sl.songIds||[]).map(id => state.songs.find(s => s.id === id)).filter(Boolean);
   if (!isScaletta) songs = songs.slice().sort((a,b) =>
     (a.title||'').localeCompare(b.title||'', 'it', { sensitivity: 'base' }));
-  const rows = songs.length ? songs.map((s,i) => {
+  // Ricerca dentro il repertorio (non nelle scalette: lì conta l'ordine ▲▼).
+  if (state.inSlId !== sl.id){ state.inSlId = sl.id; state.inSlQuery = ''; }
+  const canSearch = !isScaletta && songs.length > 0;
+  const rowsHtml = list => list.length ? list.map((s,i) => {
     const tags = (s.tags && s.tags.length) ? ' · ' + s.tags.map(esc).join(', ') : '';
     const sub = esc(s.artist||'—') + tags;
     const idx = isScaletta ? (sl.songIds.indexOf(s.id)) : i;
@@ -1142,7 +1207,9 @@ function renderSetlist(){
       <button class="btn ghost sq small danger" data-rm="${esc(s.id)}">✕</button>
     </div>`;
   }).join('')
+    : songs.length ? `<div class="empty">Nessun brano trovato in questo ${kindWord}.</div>`
     : `<div class="empty">${isScaletta?'Scaletta vuota. Aggiungi i brani e mettili in ordine.':'Repertorio vuoto. Aggiungi dei brani.'}</div>`;
+  const shownSongs = () => canSearch ? searchSongs(songs, state.inSlQuery) : songs;
   const runBtn = isScaletta
     ? `<button class="btn primary small" data-scal="1" ${songs.length?'':'disabled'}>▶ Esegui scaletta</button>`
     : `<button class="btn primary small" data-run="1" ${songs.length?'':'disabled'}>▶ Esegui</button>`;
@@ -1151,7 +1218,8 @@ function renderSetlist(){
     `<button class="btn small" data-add="1">+ Brani</button>${runBtn}`) +
     `<div class="content">
        ${isScaletta?'<p class="hint" style="margin:0 2px 8px">Ordine di esecuzione · riordina con ▲▼. «Esegui scaletta» scorre un brano dietro l\'altro, senza uscire ed entrare.</p>':''}
-       <div class="list">${rows}</div>
+       ${canSearch ? searchBoxHtml('inslq', state.inSlQuery, 'Cerca in questo repertorio… (1 lettera = iniziale)') : ''}
+       <div class="list" id="sl-list">${rowsHtml(shownSongs())}</div>
        <div class="sep"></div>
        <div class="row"><button class="btn ghost danger small" data-delsl="1">Elimina ${kindWord}</button>
        <button class="btn ghost small" data-rensl="1">Rinomina</button>
@@ -1164,13 +1232,18 @@ function renderSetlist(){
   if (songs.length) $app.querySelector('[data-sharesl]').onclick = () =>
     shareSongsFile(songs, [{ name: sl.name, songIds: sl.songIds, kind: sl.kind }], kindWord + '-' + sl.name);
   $app.querySelector('[data-add]').onclick = () => showAddPicker(sl);
-  $app.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openSong(el.dataset.open, sl.id));
-  $app.querySelectorAll('[data-up]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.up, -1));
-  $app.querySelectorAll('[data-down]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.down, +1));
-  $app.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
-    sl.songIds = sl.songIds.filter(id => id !== b.dataset.rm);
-    await db.putSetlist(sl); await refreshData(); render();
-  });
+  const listEl = $app.querySelector('#sl-list');
+  const bindRows = () => {
+    listEl.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openSong(el.dataset.open, sl.id));
+    listEl.querySelectorAll('[data-up]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.up, -1));
+    listEl.querySelectorAll('[data-down]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.down, +1));
+    listEl.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+      sl.songIds = sl.songIds.filter(id => id !== b.dataset.rm);
+      await db.putSetlist(sl); await refreshData(); render();
+    });
+  };
+  bindRows();
+  bindSearchBox($app, 'inslq', v => { state.inSlQuery = v; listEl.innerHTML = rowsHtml(shownSongs()); bindRows(); });
   $app.querySelector('[data-delsl]').onclick = async () => {
     const st = sync.syncState();
     const shared = st.isAdmin && st.online;
@@ -1195,29 +1268,37 @@ async function moveInSetlist(sl, i, dir){
 }
 function showAddPicker(sl){
   const avail = state.songs;
+  let q = '';
   const overlay = document.createElement('div');
   overlay.className = 'perform';
   overlay.innerHTML = `<div class="pbar"><div class="pt">Aggiungi brani</div>
     <button class="btn ghost small" id="pk-done">Fatto</button></div>
-    <div class="scroll" style="padding:14px"><div class="list">${
-      avail.map(s => {
-        const inSet = sl.songIds.includes(s.id);
-        return `<div class="card" data-pick="${esc(s.id)}">
+    <div class="scroll" style="padding:14px">
+      ${avail.length ? searchBoxHtml('pkq', '', 'Cerca brano da aggiungere… (1 lettera = iniziale)') : ''}
+      <div class="list" id="pk-list"></div></div>`;
+  document.body.appendChild(overlay);
+  const listEl = overlay.querySelector('#pk-list');
+  const draw = () => {
+    const shown = searchSongs(avail, q);
+    listEl.innerHTML = shown.map(s => {
+      const inSet = sl.songIds.includes(s.id);
+      return `<div class="card" data-pick="${esc(s.id)}">
           <div class="grow"><div class="title">${esc(s.title||'Senza titolo')}</div>
           <div class="sub">${esc(s.artist||'—')}</div></div>
           <span class="pill">${inSet?'✓ aggiunto':'+ aggiungi'}</span></div>`;
-      }).join('') || '<div class="empty">Nessun brano in libreria.</div>'
-    }</div></div>`;
-  document.body.appendChild(overlay);
+    }).join('') || (avail.length ? '<div class="empty">Nessun brano trovato.</div>' : '<div class="empty">Nessun brano in libreria.</div>');
+    listEl.querySelectorAll('[data-pick]').forEach(c => c.onclick = async () => {
+      const id = c.dataset.pick;
+      if (!sl.songIds.includes(id)){ sl.songIds.push(id); }
+      else { sl.songIds = sl.songIds.filter(x => x!==id); }
+      await db.putSetlist(sl); await refreshData();
+      const now = sl.songIds.includes(id);
+      c.querySelector('.pill').textContent = now ? '✓ aggiunto' : '+ aggiungi';
+    });
+  };
+  draw();
+  bindSearchBox(overlay, 'pkq', v => { q = v; draw(); });
   overlay.querySelector('#pk-done').onclick = () => { overlay.remove(); render(); };
-  overlay.querySelectorAll('[data-pick]').forEach(c => c.onclick = async () => {
-    const id = c.dataset.pick;
-    if (!sl.songIds.includes(id)){ sl.songIds.push(id); }
-    else { sl.songIds = sl.songIds.filter(x => x!==id); }
-    await db.putSetlist(sl); await refreshData();
-    const now = sl.songIds.includes(id);
-    c.querySelector('.pill').textContent = now ? '✓ aggiunto' : '+ aggiungi';
-  });
 }
 
 /* ---- Modalità esecuzione (palco) ---- */

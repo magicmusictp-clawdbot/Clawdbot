@@ -93,6 +93,8 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
 - ✅ **Scalette vs Repertori** separati: i **Repertori** restano in ordine alfabetico senza ▲▼;
   le **Scalette** tengono l'ordine di esecuzione (▲▼) e si eseguono con **scorrimento continuo**
   tra i brani (▶ Esegui scaletta), senza uscire/rientrare da ogni brano.
+- ✅ **Ricerca nei repertori** (v45): nell'elenco dei repertori (per nome o per brano contenuto),
+  dentro un repertorio e nel foglio **+ Brani**; stessa regola della libreria (1 lettera = iniziale).
 - ✅ **Titoli sempre MAIUSCOLO** (migrazione una tantum + forzatura nell'editor).
 - ✅ **Accordi italiani → anglosassoni** al salvataggio (`Do Re Mi` → `A B C`), senza toccare il testo.
 - ✅ **Ricerca per iniziale**: 1 sola lettera = iniziale del titolo (escluso l'articolo); da 2 lettere, ricerca normale.

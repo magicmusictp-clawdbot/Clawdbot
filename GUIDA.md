@@ -64,6 +64,11 @@ casella del titolo nell'editor forza il MAIUSCOLO durante la digitazione.
 - **Scalette** 🎼 — l'**ordine di esecuzione** della serata: riordini con ▲▼ e premi
   **▶ Esegui scaletta**. In esecuzione scorri **di continuo** attraverso tutti i brani,
   uno dopo l'altro, **senza uscire e rientrare** da ogni brano.
+- **Ricerca nei repertori** 🔎 — nella schermata *Repertori* scrivi il nome di un repertorio
+  **oppure di un brano/artista**: vedi quali repertori lo contengono («contiene …») e,
+  aprendolo, la ricerca ti porta già al brano. Dentro un repertorio la casella filtra i suoi
+  brani (1 lettera = iniziale, come in libreria). Anche **+ Brani** ha la sua casella di ricerca.
+  Le scalette non hanno la casella (sono corte e lì conta l'ordine ▲▼).
 
 ## 7. 🔔 Notifica alla band (la funzione chiave)
 Un membro apre un brano e tocca la **campanella 🔔** (in fondo alla riga dei comandi, **tutta a destra**;
