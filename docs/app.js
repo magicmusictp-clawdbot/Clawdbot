@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v45';
+const APP_VERSION = 'v46';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -534,7 +534,7 @@ function renderLibrary(){
        ${(state.query||state.tagFilter) ? 'Nessun risultato.' : 'Libreria vuota. Tocca <b>+ Nuovo</b> per aggiungere un brano,<br>oppure importa un backup dalle Impostazioni.'}</div>`;
   $app.innerHTML = topbar(`<span class="brand"><img class="brand-logo" src="logos/logo-emblem-sm.png" alt=""><span class="brand-name">OFFsong</span></span>`,
     `<button class="btn ghost sq" data-go="setlists" title="Repertori">📋</button>
-     <button class="btn ghost sq" data-go="scalettas" title="Scalette">🎼</button>
+     <button class="btn ghost sq" data-go="scalettas" title="Scalette"><span class="ico-neg">🎼</span></button>
      <button class="btn ghost sq" data-go="settings" title="Impostazioni">⚙️</button>
      <button class="btn primary small" data-new="1">+ Nuovo</button>`) +
     `<div class="content">
@@ -1018,7 +1018,7 @@ function renderSetlists(){
     `<button class="btn ghost small" data-impsl="1">📋 Da elenco</button>
      <button class="btn primary small" data-newsl="1">+ Nuovo</button>`) +
     `<div class="content">
-       <p class="hint" style="margin:0 2px 10px">Raccolta di brani in ordine alfabetico. Per l'ordine di esecuzione usa le 🎼 <b>Scalette</b>.</p>
+       <p class="hint" style="margin:0 2px 10px">Raccolta di brani in ordine alfabetico. Per l'ordine di esecuzione usa le <span class="ico-neg">🎼</span> <b>Scalette</b>.</p>
        ${list.length ? searchBoxHtml('slq', state.slQuery, 'Cerca repertorio o brano…') : ''}
        <div class="list"></div></div>`;
   const listEl = $app.querySelector('.list');
@@ -1080,7 +1080,7 @@ function renderScalettas(){
       <div class="grow"><div class="title">${esc(sl.name)}</div>
       <div class="sub">${(sl.songIds||[]).length} brani · ordine di esecuzione</div></div>
       <span class="pill">▶</span></div>`).join('')
-    : `<div class="empty"><div class="big">🎼</div>Nessuna scaletta. Creane una per la serata: scegli i brani, mettili nell'ordine di esecuzione e scorri senza uscire da un brano all'altro.</div>`;
+    : `<div class="empty"><div class="big"><span class="ico-neg">🎼</span></div>Nessuna scaletta. Creane una per la serata: scegli i brani, mettili nell'ordine di esecuzione e scorri senza uscire da un brano all'altro.</div>`;
   $app.innerHTML = topbar(
     `<button class="btn ghost sq" data-go="library">‹</button> Scalette`,
     `<button class="btn primary small" data-newsl="1">+ Nuova</button>`) +

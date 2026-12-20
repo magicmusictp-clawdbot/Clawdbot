@@ -27,6 +27,11 @@ html[data-theme="stage"]{
   --beat:#ffcf33;
 }
 
+/* Icona delle Scalette (🎼): il glifo è scuro e sparisce sui fondi scuri,
+   quindi nei temi Scuro e Palco si mostra in negativo. */
+.ico-neg{ display:inline-block; }
+html[data-theme="dark"] .ico-neg, html[data-theme="stage"] .ico-neg{ filter:invert(1); }
+
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body{ margin:0; height:100%; }
 body{

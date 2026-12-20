@@ -1,6 +1,6 @@
 /* sw.js — service worker: rende l'app disponibile offline.
    Cambia CACHE ad ogni rilascio per aggiornare i file in cache. */
-const CACHE = 'offsong-v45';
+const CACHE = 'offsong-v46';
 const ASSETS = [
   './',
   './index.html',
