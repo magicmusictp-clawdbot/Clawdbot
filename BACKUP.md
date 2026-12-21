@@ -50,7 +50,7 @@ Per trovare il commit di una versione: `git log --oneline --grep="(v43)"`.
 
 | Versione | Data | Commit | Cosa cambia |
 |---|---|---|---|
-| v47 | 2026-12-21 | *(v47)* | Pulsante «Inverti tema» in Impostazioni; uscendo da un brano si torna alla lista col brano come terza voce |
+| v47 | 2026-12-21 | `c9bb10f` | Pulsante «Inverti tema» in Impostazioni; uscendo da un brano si torna alla lista col brano come terza voce |
 | v46 | 2026-12-20 | `e153109` | Icona 🎼 delle Scalette in negativo nei temi Scuro e Palco |
 | v45 | 2026-12-19 | `f1d8293` | Casella di ricerca nei repertori, dentro un repertorio e in «+ Brani» |
 | v44 | 2026-12-16 | `b1a81f6` | Cestino brani e «Ripristina la band da un backup» per l'admin; BACKUP.md |
