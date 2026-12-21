@@ -93,6 +93,9 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
 - ✅ **Scalette vs Repertori** separati: i **Repertori** restano in ordine alfabetico senza ▲▼;
   le **Scalette** tengono l'ordine di esecuzione (▲▼) e si eseguono con **scorrimento continuo**
   tra i brani (▶ Esegui scaletta), senza uscire/rientrare da ogni brano.
+- ✅ **Ritorno alla lista** (v47): uscendo da un brano si torna alla lista d'origine con il brano
+  come terza voce visibile, evidenziato.
+- ✅ **Inverti tema** (v47): pulsante in cima alle Impostazioni (Scuro/Palco ↔ Chiaro).
 - ✅ **Ricerca nei repertori** (v45): nell'elenco dei repertori (per nome o per brano contenuto),
   dentro un repertorio e nel foglio **+ Brani**; stessa regola della libreria (1 lettera = iniziale).
 - ✅ **Titoli sempre MAIUSCOLO** (migrazione una tantum + forzatura nell'editor).

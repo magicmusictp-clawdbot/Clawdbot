@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v46';
+const APP_VERSION = 'v47';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -420,6 +420,7 @@ function renderSheet(song){
 function render(){
   applyPrefs();
   stopPulse();
+  if (state.view !== 'library' && state.view !== 'setlist') state.returnTo = null;
   if (state.view === 'library') return renderLibrary();
   if (state.view === 'song') return renderSong();
   if (state.view === 'editor') return renderEditor();
@@ -569,6 +570,24 @@ function renderLibrary(){
   bindNav();
   $app.querySelectorAll('[data-open]').forEach(c => c.onclick = () => openSong(c.dataset.open));
   $app.querySelector('[data-new]').onclick = () => openEditor(null);
+  if (state.returnTo) scrollToReturned($app.querySelector('.list'));
+}
+/* Uscendo da un brano si torna alla sua lista con il brano come TERZA voce
+   visibile sotto la barra in alto (prima o seconda se è in cima all'elenco),
+   evidenziato per un attimo. */
+function scrollToReturned(list){
+  const id = state.returnTo; state.returnTo = null;
+  if (!id || !list) return;
+  const cards = [...list.querySelectorAll('.card')];
+  const i = cards.findIndex(c => c.matches(`[data-open="${CSS.escape(id)}"]`) || c.querySelector(`[data-open="${CSS.escape(id)}"]`));
+  if (i < 0) return;
+  const anchor = cards[Math.max(0, i - 2)];
+  const bar = document.querySelector('.topbar');
+  const barH = bar ? bar.getBoundingClientRect().height : 0;
+  const y = i < 2 ? 0 : anchor.getBoundingClientRect().top + window.scrollY - barH - 8;
+  window.scrollTo(0, Math.max(0, y));
+  cards[i].classList.add('justleft');
+  setTimeout(() => cards[i].classList.remove('justleft'), 1600);
 }
 function renderLibraryList(list){
   const songs = librarySongs();
@@ -732,7 +751,7 @@ function renderSong(){
   $app.innerHTML = topbar(
     state.songFrom
       ? `<button class="btn ghost backbtn" data-backset="1" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`
-      : `<button class="btn ghost backbtn" data-go="library" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`,
+      : `<button class="btn ghost backbtn" data-backlib="1" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`,
     `<button class="btn ghost editbtn" data-edit="1" title="Modifica">✏️ <span>edit</span></button>
      <button class="btn primary small" data-perform="1">▶ FULLpage</button>`) +
    `<div class="content">
@@ -778,7 +797,9 @@ function renderSong(){
     finally { bandBtn.disabled = false; }
   };
   const bk = $app.querySelector('[data-backset]');
-  if (bk) bk.onclick = () => { state.setlistId = state.songFrom; state.songFrom = null; state.view = 'setlist'; render(); };
+  if (bk) bk.onclick = () => { state.returnTo = song.id; state.setlistId = state.songFrom; state.songFrom = null; state.view = 'setlist'; render(); };
+  const bl = $app.querySelector('[data-backlib]');
+  if (bl) bl.onclick = () => { state.returnTo = song.id; state.view = 'library'; render(); };
   $app.querySelector('[data-edit]').onclick = () => openEditor(song.id);
   $app.querySelector('[data-perform]').onclick = () => startPerform([song], 0);
   $app.querySelector('[data-share]').onclick = () => shareSongMenu(song);
@@ -1243,6 +1264,7 @@ function renderSetlist(){
     });
   };
   bindRows();
+  if (state.returnTo) scrollToReturned(listEl);
   bindSearchBox($app, 'inslq', v => { state.inSlQuery = v; listEl.innerHTML = rowsHtml(shownSongs()); bindRows(); });
   $app.querySelector('[data-delsl]').onclick = async () => {
     const st = sync.syncState();
@@ -1491,6 +1513,8 @@ function renderSettings(){
   $app.innerHTML = topbar(
     `<button class="btn ghost sq" data-go="library">‹</button> Impostazioni <span class="verbadge">${APP_VERSION}${ENV.test ? ' · TEST' : ''}</span>`) +
    `<div class="content">
+     <button class="btn invertbtn" id="invert" aria-label="Inverti il tema">
+       ${p.theme === 'light' ? '🌙 Inverti tema · passa a Scuro' : '☀️ Inverti tema · passa a Chiaro'}</button>
      <label class="field"><span>Il mio ruolo (cosa aprire di default)</span>
        <div class="seg" id="role">
          <button data-role="cantante" aria-pressed="${p.role==='cantante'}">🎤 Cantante → accordi</button>
@@ -1555,6 +1579,13 @@ function renderSettings(){
   $app.querySelectorAll('#theme button').forEach(b => b.onclick = () => {
     p.theme = b.dataset.theme; savePrefs(); render();
   });
+  // Inverti: dal tema scuro (Scuro o Palco) al Chiaro, e dal Chiaro torna a
+  // quello scuro che avevi prima (Scuro se non ce n'era uno).
+  document.getElementById('invert').onclick = () => {
+    if (p.theme === 'light') p.theme = p.themeDark === 'stage' ? 'stage' : 'dark';
+    else { p.themeDark = p.theme; p.theme = 'light'; }
+    savePrefs(); render();
+  };
   const fs = document.getElementById('fs');
   fs.oninput = () => { p.fontSize = +fs.value; document.getElementById('fsv').textContent = p.fontSize+'px'; applyPrefs(); };
   fs.onchange = savePrefs;

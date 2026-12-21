@@ -38,6 +38,12 @@ casella del titolo nell'editor forza il MAIUSCOLO durante la digitazione.
     corrisponde, **escludendo l'articolo** (il/lo/la/i/gli/le/un/uno/una/l'/un').
     Es.: `F` elenca tutti i titoli che iniziano per F.
   - **da 2 lettere in poi** → ricerca normale nel testo.
+- **Uscendo da un brano** (freccia *back*) torni alla **lista da cui l'hai aperto** — libreria,
+  repertorio o scaletta, con la stessa ricerca — e il brano appena lasciato è la **terza voce**
+  visibile, evidenziato per un attimo. Se è tra i primi due dell'elenco, o se l'elenco intero sta
+  nello schermo, la lista resta ferma e il brano è solo evidenziato.
+- **Inverti tema:** in Impostazioni il primo pulsante passa al volo da Scuro (o Palco) a Chiaro e
+  ritorno; la riga *Tema* sotto resta per scegliere direttamente Chiaro / Scuro / Palco.
 
 ## 4. Accordi, trasposizione, tempo
 - Accordi **ChordPro** allineati alle sillabe; righi solo-accordi (intro) resi come gli accordi inline.
