@@ -196,3 +196,39 @@ test('13. ripristino della band da un backup: torna a tutti, senza conflitti', a
     assert.equal(b.body, 'buono'); assert.equal(b.conflict, undefined);
   } finally { globalThis.__fsUser = null; }
 });
+
+test('14. barra di caricamento: avanza sempre, conta i blocchi degli spartiti e finisce al 100%', async () => {
+  const { ADMIN_EMAIL } = await import('../../docs/firebase-config.js');
+  const big = 'data:application/pdf;base64,' + 'A'.repeat(2 * 700000 + 10);   // 3 blocchi
+  const watch = d => { const ev = []; const off = d.sync.onSyncProgress(p => ev.push(p && { ...p })); return { ev, off }; };
+  const check = (ev, phases) => {
+    const real = ev.filter(Boolean);
+    assert.ok(real.length > 0, 'nessun avanzamento');
+    for (let i = 1; i < real.length; i++) assert.ok(real[i].frac >= real[i-1].frac - 1e-9, 'la barra torna indietro: ' + JSON.stringify(real.slice(i-1, i+1)));
+    for (const p of real){ assert.equal(p.phases, phases); assert.ok(p.done <= p.total || p.finished); }
+    const last = real[real.length - 1];
+    assert.equal(last.finished, true); assert.equal(last.frac, 1);
+    assert.equal(ev[ev.length - 1], null, 'alla fine la barra si chiude');
+  };
+  // Editor (A): carica un brano nuovo con un PDF di 3 blocchi -> passo 3 = 1 brano + 3 blocchi
+  globalThis.__fsUser = { uid: 'u-admin', email: ADMIN_EMAIL, admin: true };
+  try {
+    await A.sync.enableSync();
+    for (let i = 0; i < 50 && (A.sync.syncState().role !== 'editor' || A.sync.syncState().syncing); i++) await new Promise(r => setTimeout(r, 10));
+    await newSong(A, 's14', { media: [{ id: 'att14', role: 'Sax', kind: 'pdf', name: 'sax.pdf', mime: 'application/pdf', dataUrl: big }] });
+    const w = watch(A); await A.sync.syncNow(); w.off();
+    assert.equal(A.sync.syncState().lastError, null);
+    check(w.ev, 3);
+    const up = w.ev.filter(p => p && p.phase === 3 && !p.finished);
+    assert.equal(up[up.length - 1].total, 4); assert.equal(up[up.length - 1].done, 4);
+  } finally { globalThis.__fsUser = null; }
+  // iPad nuovo (C, non editor): 2 passi; il passo 2 conta anche i 3 blocchi del PDF
+  const C = await device('C');
+  const w = watch(C); await C.sync.syncNow(); w.off();
+  check(w.ev, 2);
+  const dl = w.ev.filter(p => p && p.phase === 2 && !p.finished);
+  assert.ok(dl[dl.length - 1].total >= 3, JSON.stringify(dl[dl.length - 1]));
+  assert.equal(dl[dl.length - 1].done, dl[dl.length - 1].total);
+  const c = await bySid(C, 's14');
+  assert.ok((c.media || []).some(m => m.id === 'att14' && m.dataUrl === big), 'spartito scaricato su C');
+});

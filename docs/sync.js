@@ -35,6 +35,30 @@ const S = {
 const listeners = new Set();
 export function onSyncState(cb){ listeners.add(cb); cb(S); return () => listeners.delete(cb); }
 function emit(){ for (const cb of listeners){ try { cb(S); } catch(e){} } }
+
+/* ---- Avanzamento della sincronizzazione (barra di caricamento) ----
+   Canale separato da onSyncState: si aggiorna a ogni brano/blocco e non deve
+   far ridisegnare la libreria. P = null (nessun sync) oppure
+   { phase, phases, label, done, total, frac, finished }. frac (0..1) è
+   l'avanzamento COMPLESSIVO: ogni passo vale una parte uguale. */
+let P = null;
+const progressListeners = new Set();
+export function onSyncProgress(cb){ progressListeners.add(cb); cb(P); return () => progressListeners.delete(cb); }
+function setProgress(p){ P = p; for (const cb of progressListeners){ try { cb(P); } catch(e){} } }
+/* Crea il contatore di un passo: total(n) quando si conosce il lavoro, tick() per ogni unità. */
+function progressStep(phase, phases, label){
+  let done = 0, total = 0;
+  const send = () => {
+    const part = total > 0 ? Math.min(1, done / total) : 0;
+    setProgress({ phase, phases, label, done: Math.min(done, total), total, frac: (phase - 1 + part) / phases, finished: false });
+  };
+  send();
+  return {
+    total(n){ total = Math.max(0, n | 0); send(); },
+    tick(k){ done += (k == null ? 1 : k); send(); },
+    finish(){ done = total; setProgress({ phase, phases, label, done: total, total, frac: phase / phases, finished: false }); }
+  };
+}
 export function syncState(){ return { ...S }; }
 
 async function loadSdk(){
@@ -200,17 +224,22 @@ const ATT_CHUNK = 700000;
 /* Scarica gli allegati del cloud che mancano in locale. Ritorna true se il brano è cambiato.
    Un allegato che non si riesce a scaricare viene ritentato al massimo ATT_MAX_TRIES sync. */
 const ATT_MAX_TRIES = 3;
-async function fetchMissingAtts(fs, dbInst, local, shareId, att){
+/* Allegati del cloud che mancano in locale e che vanno ancora tentati. */
+function missingAtts(local, att){
+  const media = local.media || [];
+  const tries = local.attTries || {};
+  const sig = m => (m.role||'') + '|' + (m.name||'') + '|' + (m.kind||'');
+  return (att || []).filter(a => a && a.id
+    && !media.some(m => m.id === a.id || sig(m) === sig(a))
+    && (tries[a.id] || 0) < ATT_MAX_TRIES);
+}
+async function fetchMissingAtts(fs, dbInst, local, shareId, att, onChunk){
   let changed = false;
   local.media = local.media || [];
-  const sig = m => (m.role||'') + '|' + (m.name||'') + '|' + (m.kind||'');
-  for (const a of (att || [])){
-    if (!a || !a.id) continue;
-    if (local.media.some(m => m.id === a.id || sig(m) === sig(a))) continue;
+  for (const a of missingAtts(local, att)){
     local.attTries = local.attTries || {};
-    if ((local.attTries[a.id] || 0) >= ATT_MAX_TRIES) continue;
     let dataUrl = null;
-    try { dataUrl = await downloadAttachment(fs, dbInst, shareId, a); } catch(e){ dataUrl = null; }
+    try { dataUrl = await downloadAttachment(fs, dbInst, shareId, a, onChunk); } catch(e){ dataUrl = null; }
     if (dataUrl){
       local.media.push({ id: a.id, role: a.role||'', kind: a.kind||'image',
         name: a.name||'', mime: a.mime||'', dataUrl, cloud: true, nchunks: a.nchunks||0 });
@@ -224,13 +253,14 @@ async function fetchMissingAtts(fs, dbInst, local, shareId, att){
 }
 
 /* Scarica un allegato dai suoi blocchi e ricompone il dataUrl. */
-async function downloadAttachment(fs, dbInst, shareId, a){
+async function downloadAttachment(fs, dbInst, shareId, a, onChunk){
   let dataUrl = '';
   const n = a.nchunks || 0;
   for (let i = 0; i < n; i++){
     const c = await fs.getDoc(fs.doc(dbInst, 'songs', shareId, 'attachments', a.id, 'chunks', String(i)));
     if (!c.exists()) return null;               // blocco mancante: riprova al prossimo sync
     dataUrl += (c.data().d || '');
+    if (onChunk) onChunk();
   }
   return dataUrl || null;
 }
@@ -283,7 +313,10 @@ function setlistSigCloud(x){
 function tsMillis(ts){ return (ts && typeof ts.toMillis === 'function') ? ts.toMillis() : 0; }
 
 /* ---- PULL: porta in locale SOLO i documenti modificati dall'ultimo sync ---- */
-async function pullAll(){
+async function pullAll(prog){
+  // prog = { phases } per la barra: passo 1 brani e repertori, passo 2 spartiti.
+  const phases = (prog && prog.phases) || 0;
+  const step1 = phases ? progressStep(1, phases, 'Scarico brani e repertori') : null;
   const { fs, dbInst } = await loadSdk();
   // Segnalibro: scarica solo i brani con updatedAt più recente dell'ultimo pull.
   const wm = Number(await db.getPref('pullWatermark', 0)) || 0;
@@ -301,7 +334,10 @@ async function pullAll(){
   const byShare = new Map();
   for (const s of await db.allSongs()){ if (s.shareId) byShare.set(s.shareId, s); }
   const processed = new Set();
+  const attJobs = [];                        // allegati da scaricare dopo (passo 2 della barra)
+  if (step1) step1.total(songsSnap.docs.length + 1);   // +1 = i repertori
   for (const d of songsSnap.docs){
+    if (step1) step1.tick();
     const x = d.data();
     const ts = tsMillis(x.updatedAt);
     if (ts > maxTs) maxTs = ts;
@@ -346,8 +382,10 @@ async function pullAll(){
     const att = Array.isArray(x.att) ? x.att : [];
     if (local.shareId === d.id) local.cloudAtt = att.map(a => a && ({ id: a.id, role: a.role||'', kind: a.kind||'image',
       name: a.name||'', mime: a.mime||'', size: a.size||0, nchunks: a.nchunks||0 })).filter(a => a && a.id);
-    // Allegati (PDF/immagini): scarica quelli non ancora presenti in locale (unione, mai rimozione).
-    await fetchMissingAtts(fs, dbInst, local, d.id, att);
+    // Allegati (PDF/immagini): quelli non ancora presenti in locale si scaricano
+    // dopo testi e repertori (unione, mai rimozione). cloudAtt è già salvato qui sotto,
+    // così se il download si interrompe il prossimo sync li riprova.
+    attJobs.push({ local, shareId: d.id, att });
     processed.add(d.id);
     await db.putSong(local);
     n++;
@@ -355,7 +393,7 @@ async function pullAll(){
   // Riprova gli allegati non scaricati in precedenza (al massimo ATT_MAX_TRIES volte ciascuno).
   for (const local of byShare.values()){
     if (processed.has(local.shareId) || !(local.cloudAtt || []).length) continue;
-    if (await fetchMissingAtts(fs, dbInst, local, local.shareId, local.cloudAtt)) await db.putSong(local);
+    attJobs.push({ local, shareId: local.shareId, att: local.cloudAtt });
   }
   // Avanza il segnalibro (solo se abbiamo visto qualcosa di più recente).
   if (maxTs > wm) await db.setPref('pullWatermark', maxTs);
@@ -410,6 +448,20 @@ async function pullAll(){
     }
   }
   if (delChanged) await db.setPref('deletedSetlists', [...delSet]);
+  if (step1) step1.finish();
+  // Testi e repertori sono già in locale: la libreria li mostra subito, senza
+  // aspettare gli spartiti (che su un iPad nuovo possono richiedere minuti).
+  if (n > 0){ S.dataChanged = true; emit(); S.dataChanged = false; }
+  // Passo 2: spartiti e immagini mancanti, contati a blocchi (i PDF grandi sono la parte lenta).
+  const todo = attJobs.filter(j => missingAtts(j.local, j.att).length);
+  const step2 = phases ? progressStep(2, phases, 'Scarico spartiti e immagini') : null;
+  if (step2) step2.total(todo.reduce((t, j) => t + missingAtts(j.local, j.att)
+    .reduce((u, a) => u + Math.max(1, a.nchunks || 0), 0), 0));
+  for (const j of todo){
+    if (await fetchMissingAtts(fs, dbInst, j.local, j.shareId, j.att, step2 ? () => step2.tick() : null))
+      await db.putSong(j.local);
+  }
+  if (step2) step2.finish();
   return n;
 }
 
@@ -423,16 +475,42 @@ async function deniedByTombstone(fs, ref, e){
 }
 
 /* ---- PUSH: carica la libreria locale sul cloud (solo editor) ---- */
-export async function pushAll(onProgress){
+/* prog.standalone: caricamento lanciato da solo (pulsante «Carica la mia libreria»):
+   la barra si chiude qui, a fine lavoro o in caso di errore. */
+export async function pushAll(onProgress, prog){
+  if (!(prog && prog.standalone)) return pushAllInner(onProgress, prog);
+  let ok = false;
+  try { const r = await pushAllInner(onProgress, prog); ok = true; return r; }
+  finally {
+    setProgress(ok ? { phase: 1, phases: 1, label: 'Caricamento completato', done: 1, total: 1, frac: 1, finished: true } : null);
+    setProgress(null);
+  }
+}
+async function pushAllInner(onProgress, prog){
   const { fs, dbInst } = await loadSdk();
   const songs = await db.allSongs();
   const idToShare = new Map(songs.map(s => [s.id, s.shareId]));
   let i = 0, pushed = 0;
+  // Assegna un id a ogni allegato PRIMA della firma (un allegato nuovo deve
+  // cambiare la firma e quindi farsi caricare).
+  const newIds = new Set();
   for (const s of songs){
-    // Assegna un id a ogni allegato PRIMA della firma (un allegato nuovo deve
-    // cambiare la firma e quindi farsi caricare).
-    let localChanged = false;
-    for (const m of (s.media || [])){ if (m && m.dataUrl && !m.id){ m.id = db.uid(); localChanged = true; } }
+    for (const m of (s.media || [])){ if (m && m.dataUrl && !m.id){ m.id = db.uid(); newIds.add(s.id); } }
+  }
+  // Barra: conta solo il lavoro vero (brani cambiati + blocchi dei loro allegati nuovi + repertori cambiati).
+  const step = (prog && prog.phases) ? progressStep(prog.phase || 1, prog.phases, 'Carico le modifiche') : null;
+  if (step){
+    let units = 0;
+    for (const s of songs){
+      if (s.conflict || (s.syncSig === songSigLocal(s) && !newIds.has(s.id))) continue;
+      units += 1;
+      for (const m of (s.media || [])) if (m && m.dataUrl && !m.cloud) units += Math.ceil(m.dataUrl.length / ATT_CHUNK);
+    }
+    for (const sl of await db.allSetlists()) if (!sl.shareId || sl.syncSig !== setlistSigLocal(sl, idToShare)) units += 1;
+    step.total(units);
+  }
+  for (const s of songs){
+    const localChanged = newIds.has(s.id);
 
     // In conflitto: non sovrascrivere il cloud finché l'utente non sceglie la versione.
     if (s.conflict){ if (onProgress) onProgress(++i, songs.length); continue; }
@@ -456,6 +534,7 @@ export async function pushAll(onProgress){
       throw e;
     }
     pushed++;
+    if (step) step.tick();
 
     // Allegati (PDF/immagini) su Firestore, a blocchi. Carica solo i nuovi.
     const media = s.media || [];
@@ -472,6 +551,7 @@ export async function pushAll(onProgress){
             for (let p = 0; p < m.dataUrl.length; p += ATT_CHUNK) parts.push(m.dataUrl.slice(p, p + ATT_CHUNK));
             for (let c = 0; c < parts.length; c++){
               await fs.setDoc(fs.doc(dbInst, 'songs', s.shareId, 'attachments', m.id, 'chunks', String(c)), { d: parts[c] });
+              if (step) step.tick();
             }
             await fs.setDoc(fs.doc(dbInst, 'songs', s.shareId, 'attachments', m.id),
               { ...meta, nchunks: parts.length, updatedAt: fs.serverTimestamp() });
@@ -521,8 +601,10 @@ export async function pushAll(onProgress){
     }
     sl.syncSig = sig; await db.putSetlist(sl);
     pushed++;
+    if (step) step.tick();
   }
   if (delChanged) await db.setPref('deletedSetlists', [...delSet]);
+  if (step) step.finish();
   return pushed;
 }
 
@@ -560,17 +642,22 @@ export async function syncNow(){
   // Protezione anti-blocco: se un sync precedente si è impuntato (>90s), riparti.
   if (S.syncing && (Date.now() - _syncStart) < 90000) return;
   S.syncing = true; _syncStart = Date.now(); S.lastError = null; S.dataChanged = false; emit();
+  const phases = S.role === 'editor' ? 3 : 2;
+  let ok = false;
   try {
-    const pulled = await pullAll();
+    const pulled = await pullAll({ phases });
     // Lo SCARICAMENTO è andato: aggiorna subito l'orario (è ciò che conta per vedere i contenuti).
     S.lastSync = new Date();
     S.dataChanged = pulled > 0;   // segnala alla UI di ridisegnare la libreria
     emit();
     if (S.role === 'editor'){
-      try { await pushAll(); S.lastSync = new Date(); }
+      try { await pushAll(null, { phase: 3, phases }); S.lastSync = new Date(); ok = true; }
       catch(e){ S.lastError = 'Caricamento non completato: ' + (e.code || e.message); }
-    }
+    } else ok = true;
   } catch(e){ S.lastError = e.code || e.message; }
+  // Fine: la barra mostra «completata» (o sparisce se c'è stato un errore).
+  setProgress(ok ? { phase: phases, phases, label: 'Sincronizzazione completata', done: 1, total: 1, frac: 1, finished: true } : null);
+  setProgress(null);
   S.syncing = false; emit();
   S.dataChanged = false;          // one-shot: non ridisegnare agli emit successivi
 }

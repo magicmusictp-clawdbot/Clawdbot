@@ -138,6 +138,12 @@ il pulsante non compare (per non consumare quota Firebase con le immagini).
 - Il salvataggio è sempre **prima in locale** (IndexedDB): funzioni anche offline.
 - Quando sei **online e loggato come editor**, la modifica viene **sincronizzata** su Firebase.
   Il sync è **incrementale** (manda solo ciò che è cambiato) per restare nella quota gratuita.
+- **Barra di caricamento:** se il sync dura più di un attimo, in basso a destra compare una barra
+  con la percentuale complessiva e il passo in corso: *1/3 Scarico brani e repertori*,
+  *2/3 Scarico spartiti e immagini* (contati a blocchi: sono la parte lenta), *3/3 Carico le
+  modifiche* (solo per chi è editor; per chi legge soltanto i passi sono 2). A fine lavoro diventa
+  verde con «Sincronizzazione completata» e sparisce. I brani compaiono in libreria già alla fine
+  del passo 1, mentre gli spartiti finiscono di scaricarsi. In FULLpage la barra non si vede.
 - **Invito:** solo gli indirizzi presenti in `/editors` (possono scrivere) e `/members` (leggono)
   accedono; l'admin è per email. Vedi **`firebase/SETUP.md`** e `firebase/firestore.rules`.
 - **Quota Firebase esaurita (piano gratuito):** le modifiche restano salve in locale e si caricano

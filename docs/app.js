@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v47';
+const APP_VERSION = 'v48';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -1941,12 +1941,57 @@ function renderSyncBox(box, st){
   if (push) push.onclick = async () => {
     push.disabled = true; const label = push.textContent; push.textContent = 'Carico…';
     try {
-      const n = await sync.pushAll((i,t) => { push.textContent = `Controllo… ${i}/${t}`; });
+      const n = await sync.pushAll((i,t) => { push.textContent = `Controllo… ${i}/${t}`; }, { phase: 1, phases: 1, standalone: true });
       toast(n > 0 ? ('Caricati ' + n + ' elementi modificati') : 'Già tutto sincronizzato: niente da caricare');
     } catch(e){
       alert('Caricamento fallito: ' + (e.code || e.message) + '\n(Serve essere editor autorizzato e le regole pubblicate.)');
     } finally { push.disabled = false; push.textContent = label; renderSyncBox(box); }
   };
+}
+
+/* ---- Barra di caricamento della sincronizzazione ----
+   In basso a destra, sopra ogni schermata tranne FULLpage/scaletta in esecuzione.
+   Compare solo se il sync dura più di un attimo (niente lampeggi per quelli
+   rapidi); a fine lavoro mostra «completata» al 100% e poi sparisce. */
+function setupSyncBar(){
+  if (document.getElementById('syncbar')) return;
+  const el = document.createElement('div');
+  el.id = 'syncbar'; el.className = 'syncbar'; el.hidden = true;
+  el.setAttribute('role', 'progressbar'); el.setAttribute('aria-valuemin', '0'); el.setAttribute('aria-valuemax', '100');
+  el.innerHTML = `<div class="sb-text"><span class="sb-label"></span><b class="sb-pct"></b></div>
+    <div class="sb-track"><div class="sb-fill"></div></div>`;
+  document.body.appendChild(el);
+  const label = el.querySelector('.sb-label'), pct = el.querySelector('.sb-pct'), fill = el.querySelector('.sb-fill');
+  let showTimer = null, hideTimer = null, last = null, frame = 0;
+  const paint = () => {
+    frame = 0;
+    const p = last; if (!p) return;
+    const v = Math.round(p.frac * 100);
+    fill.style.width = v + '%';
+    pct.textContent = v + '%';
+    el.setAttribute('aria-valuenow', String(v));
+    el.classList.toggle('done', !!p.finished);
+    label.textContent = p.finished ? '✓ ' + p.label
+      : `↻ ${p.phases > 1 ? p.phase + '/' + p.phases + ' · ' : ''}${p.label}${p.total > 1 ? ` · ${p.done} di ${p.total}` : ''}`;
+  };
+  sync.onSyncProgress(p => {
+    if (p){
+      clearTimeout(hideTimer); hideTimer = null;
+      last = p;
+      if (p.finished){
+        clearTimeout(showTimer); showTimer = null;
+        if (!el.hidden){ paint(); hideTimer = setTimeout(() => { el.hidden = true; }, 1500); }
+        return;
+      }
+      if (el.hidden && !showTimer) showTimer = setTimeout(() => { showTimer = null; if (last && !last.finished){ el.hidden = false; paint(); } }, 400);
+      if (!el.hidden && !frame) frame = requestAnimationFrame(paint);
+    } else {
+      // null: sync finito (dopo «completata») o interrotto da un errore.
+      clearTimeout(showTimer); showTimer = null;
+      if (!(last && last.finished)) el.hidden = true;
+      last = null;
+    }
+  });
 }
 
 /* ---- Pannello admin: gestione richieste di invito e membri (solo admin) ---- */
@@ -2342,6 +2387,7 @@ async function init(){
 
   // Sincronizzazione online: aggiorna il riquadro Impostazioni ad ogni cambio di stato,
   // ridisegna la libreria quando arrivano dati dal cloud, e riavvia il sync se era attivo.
+  setupSyncBar();
   sync.onSyncState(st => {
     const box = document.getElementById('syncbox');
     if (box) renderSyncBox(box, st);
