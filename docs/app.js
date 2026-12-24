@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v51';
+const APP_VERSION = 'v52';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -1376,7 +1376,7 @@ function startScaletta(list, name, fromSetlist){
       <div class="pt">${esc(name||'Scaletta')}</div>
       <span class="posbadge">${list.length} brani</span>
       <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
-      <button class="btn ghost sq" id="p-list" title="Lista brani" aria-label="Lista brani">☰</button>
+      <button class="btn ghost sq listbtn" id="p-list" title="Lista brani" aria-label="Lista brani">☰</button>
     </div>
     <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
       ${blocks}
@@ -1436,7 +1436,7 @@ function buildPerform(){
       ${song.bpm?`<span class="tempo" id="p-tempo" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">${song.bpm}</span></span>`:''}
       ${nv?`<button class="btn small viewbtn" id="p-view">${pickerLabel(song, view.key)}</button>`:''}
       <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
-      <button class="btn ghost sq" id="p-list" title="Lista brani" aria-label="Lista brani">☰</button>
+      <button class="btn ghost sq listbtn" id="p-list" title="Lista brani" aria-label="Lista brani">☰</button>
     </div>
     <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
       ${content}

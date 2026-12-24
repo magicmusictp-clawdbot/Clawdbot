@@ -31,7 +31,8 @@ Un brano è un contenitore con:
 **Titoli sempre maiuscoli:** i titoli esistenti sono stati convertiti una volta sola e la
 casella del titolo nell'editor forza il MAIUSCOLO durante la digitazione.
 
-**Lista brani laterale ☰** (pagina del brano e FULLpage, anche nella scaletta in esecuzione):
+**Lista brani laterale ☰** (pagina del brano e FULLpage, anche nella scaletta in esecuzione;
+il pulsante è in alto a destra, grande e con il bordo):
 apre a destra la lista in cui stai lavorando — la scaletta o il repertorio da cui hai aperto il
 brano (anche in FULLpage, dopo una modifica o dopo aver scelto altri brani dal pannello), oppure
 la libreria come la stavi guardando — con il brano attuale evidenziato. I brani aggiunti al volo

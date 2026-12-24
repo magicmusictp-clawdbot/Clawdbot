@@ -49,6 +49,14 @@ html[data-theme="stage"]{
 .syncbar .sb-fill{ height:100%; width:0; border-radius:4px; background:var(--accent); transition:width .25s ease; }
 .syncbar.done .sb-fill{ background:#2fa84f; }
 
+/* Pulsante ☰ (lista brani): più grande e con bordo, ben visibile (pagina brano e FULLpage) */
+.btn.listbtn, .btn.ghost.sq.listbtn{
+  min-width:54px; min-height:50px; padding:4px 12px; justify-content:center;
+  font-size:28px; line-height:1; font-weight:700;
+  border:2px solid var(--text); border-radius:12px; background:var(--surface-2);
+}
+.btn.listbtn:active, .btn.ghost.sq.listbtn:active{ background:var(--border); }
+
 /* Pannello laterale ☰ (lista brani), sopra anche la FULLpage */
 .drawer-back{ position:fixed; inset:0; z-index:355; background:rgba(0,0,0,.35); }
 .songdrawer{

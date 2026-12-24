@@ -50,6 +50,7 @@ Per trovare il commit di una versione: `git log --oneline --grep="(v43)"`.
 
 | Versione | Data | Commit | Cosa cambia |
 |---|---|---|---|
+| v52 | 2026-12-24 | *(v52)* | Pulsante ☰ più grande e con bordo |
 | v51 | 2026-12-24 | `121b22d` | Titolo giallo/rosso e col pinch anche nella pagina del brano; lista ☰ sempre scorrevole; aggiornamento senza file vecchi in cache |
 | v50 | 2026-12-24 | `fe25e1b` | Correzione: la lista ☰ resta quella del repertorio d'origine; spunta «Cerca in tutta la libreria» |
 | v49 | 2026-12-24 | `c4b0648` | Lista brani laterale ☰ con ricerca in tutta la libreria; titolo FULLpage giallo/rosso e col pinch-to-zoom |
