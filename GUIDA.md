@@ -31,6 +31,20 @@ Un brano è un contenitore con:
 **Titoli sempre maiuscoli:** i titoli esistenti sono stati convertiti una volta sola e la
 casella del titolo nell'editor forza il MAIUSCOLO durante la digitazione.
 
+**Lista brani laterale ☰** (pagina del brano e FULLpage, anche nella scaletta in esecuzione):
+apre a destra la lista in cui stai lavorando — la scaletta o il repertorio in esecuzione, il
+repertorio da cui hai aperto il brano, oppure la libreria come la stavi guardando — con il brano
+attuale evidenziato. La casella in alto cerca in **tutta la libreria** e si apre **sempre vuota**
+(se ci rientri con del testo, è già selezionato: scrivi e riparte da capo). Tocca un brano per
+aprirlo; si chiude con ✕, toccando fuori o con Esc.
+- In **FULLpage** un brano fuori elenco (es. una richiesta) entra subito dopo quello attuale:
+  «‹ Prec» ti riporta dov'eri. Nella **scaletta in esecuzione** entra dopo il brano a schermo,
+  segnato «fuori scaletta». La scaletta e i repertori salvati **non cambiano**.
+
+**FULLpage — titolo:** giallo nel tema Scuro e Palco, rosso nel Chiaro, e cresce o si
+rimpicciolisce insieme al testo con il **pinch-to-zoom** (si può pizzicare anche sulla barra del
+titolo).
+
 ## 3. Libreria e ricerca
 - Ordinamento A→Z / artista / recenti; filtri per **tag**.
 - **Ricerca intelligente:**

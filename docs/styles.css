@@ -8,6 +8,7 @@
   --chord:#c2410c; --chord-weight:700;
   --danger:#d33a3a;
   --beat:#f0b400;                                 /* pallino metronomo: giallo (più carico sul chiaro) */
+  --ptitle:#e01022;                               /* titolo in FULLpage: rosso sul chiaro */
   --lyric-size:20px; --chord-size:16px; --line-gap:1.25em;
   --safe-top:env(safe-area-inset-top,0px);
   --safe-bottom:env(safe-area-inset-bottom,0px);
@@ -18,6 +19,7 @@ html[data-theme="dark"]{
   --accent:#e4121f; --accent-text:#ffffff;                /* rosso marchio AD1 */
   --chord:#ff9e6b;
   --beat:#ffcf33;
+  --ptitle:#ffcf33;                                       /* titolo in FULLpage: giallo sullo scuro */
 }
 html[data-theme="stage"]{
   --bg:#000000; --surface:#000000; --surface-2:#0a0a0a;
@@ -25,6 +27,7 @@ html[data-theme="stage"]{
   --accent:#ffcf33; --accent-text:#000000;
   --chord:#ffcf33; --chord-weight:800;
   --beat:#ffcf33;
+  --ptitle:#ffcf33;
 }
 
 /* Pulsante «Inverti tema» in cima alle Impostazioni */
@@ -45,6 +48,32 @@ html[data-theme="stage"]{
 .syncbar .sb-track{ height:8px; border-radius:4px; background:var(--surface-2); overflow:hidden; }
 .syncbar .sb-fill{ height:100%; width:0; border-radius:4px; background:var(--accent); transition:width .25s ease; }
 .syncbar.done .sb-fill{ background:#2fa84f; }
+
+/* Pannello laterale ☰ (lista brani), sopra anche la FULLpage */
+.drawer-back{ position:fixed; inset:0; z-index:355; background:rgba(0,0,0,.35); }
+.songdrawer{
+  position:fixed; top:0; right:0; bottom:0; z-index:360; width:min(380px, 88vw);
+  display:flex; flex-direction:column; background:var(--surface); color:var(--text);
+  border-left:1px solid var(--border); box-shadow:-10px 0 30px rgba(0,0,0,.35);
+  padding-top:var(--safe-top); padding-bottom:var(--safe-bottom); animation:drIn .18s ease-out;
+}
+@keyframes drIn{ from{ transform:translateX(100%); } to{ transform:none; } }
+.songdrawer .dr-head{ display:flex; align-items:center; gap:8px; padding:10px 8px 6px 14px; }
+.songdrawer .dr-title{ flex:1; font-weight:800; font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.songdrawer .dr-search{ padding:0 12px; }
+.songdrawer .dr-search .searchbar{ margin-bottom:6px; }
+.songdrawer .dr-sub{ padding:0 14px 6px; font-size:13px; color:var(--muted); }
+.songdrawer .dr-list{ flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:0 8px 12px; position:relative; }
+.dr-item{
+  display:flex; align-items:baseline; gap:8px; width:100%; min-height:46px; padding:12px 8px;
+  text-align:left; font:inherit; color:var(--text); background:none; border:0;
+  border-bottom:1px solid var(--border); cursor:pointer;
+}
+.dr-item .dr-n{ color:var(--muted); min-width:1.7em; font-variant-numeric:tabular-nums; }
+.dr-item .dr-t{ flex:1; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dr-item .dr-a{ color:var(--muted); font-size:13px; max-width:42%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dr-item.cur{ background:var(--surface-2); box-shadow:inset 3px 0 0 var(--accent); }
+.scaletta-song.extra .posbadge{ background:var(--accent); color:var(--accent-text); }
 
 /* Icona delle Scalette (🎼): il glifo è scuro e sparisce sui fondi scuri,
    quindi nei temi Scuro e Palco si mostra in negativo. */
@@ -251,6 +280,12 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   border-bottom:1px solid var(--border); background:var(--surface);
 }
 .perform .pbar .pt{ font-weight:800; font-size:16px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.perform.playing .pbar .pt{
+  font-weight:800; flex:1; color:var(--ptitle); white-space:normal; text-overflow:clip; line-height:1.15; overflow:hidden;
+  /* segue il pinch-to-zoom del testo (--lyric-size), entro limiti leggibili; al massimo 2 righe */
+  font-size:clamp(16px, calc(var(--lyric-size) * .85), 60px);
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; word-break:break-word;
+}
 .perform .scroll{ flex:1; overflow-y:auto; padding:18px 20px 60vh; -webkit-overflow-scrolling:touch; touch-action:pan-y; }
 .perform .line{ margin-bottom:var(--line-gap); }
 .posbadge{ font-variant-numeric:tabular-nums; color:var(--muted); font-size:14px; font-weight:700; }
@@ -262,7 +297,8 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
   background:var(--bg); padding:10px 2px; margin-bottom:10px;
   border-bottom:2px solid var(--accent);
 }
-.scaletta-head .st{ font-weight:800; font-size:19px; flex:1; line-height:1.2; }
+.scaletta-head .st{ font-weight:800; flex:1; line-height:1.2; color:var(--ptitle);
+  font-size:clamp(16px, calc(var(--lyric-size) * .95), 64px); }
 .scaletta-head .posbadge{ background:var(--accent); color:var(--accent-text);
   padding:2px 9px; border-radius:999px; font-size:13px; }
 .scaletta-head .bpmlbl{ font-size:13px; color:var(--muted); font-weight:800; }

@@ -93,6 +93,10 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
 - ✅ **Scalette vs Repertori** separati: i **Repertori** restano in ordine alfabetico senza ▲▼;
   le **Scalette** tengono l'ordine di esecuzione (▲▼) e si eseguono con **scorrimento continuo**
   tra i brani (▶ Esegui scaletta), senza uscire/rientrare da ogni brano.
+- ✅ **Lista brani laterale ☰** (v49) nella pagina del brano e in FULLpage: lista del contesto
+  (scaletta/repertorio/libreria) + ricerca in tutta la libreria, sempre vuota all'apertura; brani
+  fuori elenco inseriti al volo in esecuzione senza toccare scalette e repertori salvati.
+- ✅ **Titolo in FULLpage** (v49): giallo su Scuro/Palco, rosso su Chiaro, segue il pinch-to-zoom.
 - ✅ **Barra di caricamento della sincronizzazione** (v48): percentuale complessiva e passo in corso
   (brani, spartiti a blocchi, caricamento); i brani compaiono prima che finiscano gli spartiti.
 - ✅ **Ritorno alla lista** (v47): uscendo da un brano si torna alla lista d'origine con il brano

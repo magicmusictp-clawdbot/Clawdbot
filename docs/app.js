@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v48';
+const APP_VERSION = 'v49';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -753,7 +753,8 @@ function renderSong(){
       ? `<button class="btn ghost backbtn" data-backset="1" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`
       : `<button class="btn ghost backbtn" data-backlib="1" title="Indietro" aria-label="Indietro">${backSvg}<span class="blab">back</span></button>`,
     `<button class="btn ghost editbtn" data-edit="1" title="Modifica">✏️ <span>edit</span></button>
-     <button class="btn primary small" data-perform="1">▶ FULLpage</button>`) +
+     <button class="btn primary small" data-perform="1">▶ FULLpage</button>
+     <button class="btn ghost sq listbtn" data-drawer="1" title="Lista brani" aria-label="Lista brani">☰</button>`) +
    `<div class="content">
      <div class="songhead">
        <div class="t">${esc(song.title || 'Senza titolo')}</div>
@@ -802,6 +803,7 @@ function renderSong(){
   if (bl) bl.onclick = () => { state.returnTo = song.id; state.view = 'library'; render(); };
   $app.querySelector('[data-edit]').onclick = () => openEditor(song.id);
   $app.querySelector('[data-perform]').onclick = () => startPerform([song], 0);
+  $app.querySelector('[data-drawer]').onclick = () => openSongDrawer();
   $app.querySelector('[data-share]').onclick = () => shareSongMenu(song);
   $app.querySelector('[data-addscore]').onclick = () => { _pendingScoreSong = song; document.getElementById('scoreFile').click(); };
   const bindPane = pane => {
@@ -1249,7 +1251,7 @@ function renderSetlist(){
   bindNav();
   if (isScaletta) $app.querySelector('[data-scal]').onclick = () =>
     startScaletta(songs, sl.name);
-  else $app.querySelector('[data-run]').onclick = () => startPerform(songs, 0);
+  else $app.querySelector('[data-run]').onclick = () => startPerform(songs, 0, sl.name);
   if (songs.length) $app.querySelector('[data-sharesl]').onclick = () =>
     shareSongsFile(songs, [{ name: sl.name, songIds: sl.songIds, kind: sl.kind }], kindWord + '-' + sl.name);
   $app.querySelector('[data-add]').onclick = () => showAddPicker(sl);
@@ -1325,8 +1327,10 @@ function showAddPicker(sl){
 
 /* ---- Modalità esecuzione (palco) ---- */
 let performEl = null, autoscrollTimer = null;
-function startPerform(list, index){
-  state.perform = { list, index, autoscroll: false, speed: 40, viewKeys: {} };
+function startPerform(list, index, name){
+  // Copia della lista: dal pannello ☰ si possono aggiungere brani fuori elenco
+  // senza toccare il repertorio salvato.
+  state.perform = { list: list.slice(), index, name: name || '', autoscroll: false, speed: 40, viewKeys: {} };
   buildPerform();
   document.addEventListener('keydown', performKey, true);
 }
@@ -1341,9 +1345,9 @@ function scalettaBlockFor(song, pos, total, viewKey){
   } else if (view){
     inner = mediaHtml(view.media);
   }
-  return `<section class="scaletta-song">
+  return `<section class="scaletta-song${pos > total ? ' extra' : ''}" data-i="${pos-1}">
     <div class="scaletta-head">
-      <span class="posbadge">${pos}/${total}</span>
+      <span class="posbadge">${pos > total ? 'fuori scaletta' : pos + '/' + total}</span>
       <span class="st">${esc(song.title||'Senza titolo')}</span>
       ${targetKey?`<span class="keytag">${esc(targetKey)}</span>`:''}
       ${song.bpm?`<span class="bpmlbl">♩=${song.bpm}</span>`:''}
@@ -1354,18 +1358,20 @@ function scalettaBlockFor(song, pos, total, viewKey){
 }
 function startScaletta(list, name){
   if (!list || !list.length) return;
-  state.perform = { list, index: 0, autoscroll: false, speed: 40, scaletta: true, viewKeys: {} };
+  list = list.slice();   // i brani aggiunti dal pannello ☰ vanno in coda solo qui, non nella scaletta salvata
+  state.perform = { list, index: 0, name: name || '', baseLen: list.length, autoscroll: false, speed: 40, scaletta: true, viewKeys: {} };
   const blocks = list.map((s,i) => scalettaBlockFor(s, i+1, list.length))
     .join('<div class="scaletta-sep"></div>');
   if (performEl) performEl.remove();
   performEl = document.createElement('div');
-  performEl.className = 'perform';
+  performEl.className = 'perform playing';
   performEl.innerHTML = `
     <div class="pbar">
       <button class="btn ghost sq" id="p-exit">✕</button>
       <div class="pt">${esc(name||'Scaletta')}</div>
       <span class="posbadge">${list.length} brani</span>
       <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
+      <button class="btn ghost sq" id="p-list" title="Lista brani" aria-label="Lista brani">☰</button>
     </div>
     <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
       ${blocks}
@@ -1378,19 +1384,20 @@ function startScaletta(list, name){
   hydratePdfs(performEl);
   performEl.querySelector('#p-exit').onclick = closePerform;
   performEl.querySelector('#p-auto').onclick = toggleAutoscroll;
+  performEl.querySelector('#p-list').onclick = () => openSongDrawer();
   performEl.querySelector('#p-scroll').addEventListener('click', ev => {
     const b = ev.target.closest('[data-sv]'); if (!b) return;
     const i = Number(b.dataset.sv), sec = b.closest('.scaletta-song');
     pickView(b, list[i], b.dataset.cur, v => {
       state.perform.viewKeys[list[i].id] = v.key; rememberPart(v);
       const tmp = document.createElement('div');
-      tmp.innerHTML = scalettaBlockFor(list[i], i + 1, list.length, v.key);
+      tmp.innerHTML = scalettaBlockFor(list[i], i + 1, state.perform.baseLen, v.key);
       const fresh = tmp.firstElementChild;
       sec.replaceWith(fresh); hydratePdfs(fresh);
       fresh.scrollIntoView({ block: 'start' });
     });
   });
-  enablePinchZoom(performEl.querySelector('#p-scroll'));
+  enablePinchZoom(performEl);   // tutta la FULLpage: anche pizzicando sul titolo
   document.addEventListener('keydown', performKey, true);
   updateSpeedLabel();
 }
@@ -1415,7 +1422,7 @@ function buildPerform(){
   }
   if (performEl) performEl.remove();
   performEl = document.createElement('div');
-  performEl.className = 'perform';
+  performEl.className = 'perform playing';
   performEl.innerHTML = `
     <div class="pbar">
       <button class="btn ghost sq" id="p-exit">✕</button>
@@ -1424,6 +1431,7 @@ function buildPerform(){
       ${song.bpm?`<span class="tempo" id="p-tempo" title="Tocca per ripetere il conteggio"><span class="dot"></span><span class="bpmlbl">${song.bpm}</span></span>`:''}
       ${nv?`<button class="btn small viewbtn" id="p-view">${pickerLabel(song, view.key)}</button>`:''}
       <button class="btn ghost sq" id="p-auto" title="Autoscroll">⤓</button>
+      <button class="btn ghost sq" id="p-list" title="Lista brani" aria-label="Lista brani">☰</button>
     </div>
     <div class="scroll ${state.prefs.chordsVisible?'':'chords-hidden'}" id="p-scroll">
       ${content}
@@ -1439,13 +1447,14 @@ function buildPerform(){
   performEl.querySelector('#p-prev').onclick = () => gotoSong(-1);
   performEl.querySelector('#p-next').onclick = () => gotoSong(+1);
   performEl.querySelector('#p-auto').onclick = toggleAutoscroll;
+  performEl.querySelector('#p-list').onclick = () => openSongDrawer();
   const pv = performEl.querySelector('#p-view');
   if (pv) pv.onclick = () => pickView(pv, song, view.key, v => {
     p.viewKeys[song.id] = v.key; rememberPart(v);
     if (song.id === state.songId) state.songViewKey = v.key;
     stopAutoscroll(); buildPerform();
   });
-  enablePinchZoom(performEl.querySelector('#p-scroll'));   // pinch-to-zoom anche sul palco
+  enablePinchZoom(performEl);   // pinch-to-zoom anche sul palco, titolo compreso
   if (song.bpm){
     const tEl = performEl.querySelector('#p-tempo');
     startPulse(tEl.querySelector('.dot'), song.bpm);
@@ -1500,11 +1509,136 @@ const FWD = new Set(['ArrowRight','ArrowDown','PageDown',' ','Spacebar','Enter']
 const BACK = new Set(['ArrowLeft','ArrowUp','PageUp','Backspace']);
 function performKey(e){
   if (!state.perform) return;
+  // Pannello ☰ aperto: i tasti servono alla ricerca (spazio, cancella, frecce…), non al palco.
+  if (document.getElementById('songdrawer')){
+    if (e.key === 'Escape'){ closeSongDrawer(); e.preventDefault(); }
+    return;
+  }
   if (e.key === 'Escape'){ closePerform(); e.preventDefault(); return; }
   if (FWD.has(e.key)){ advance(); e.preventDefault(); }
   else if (BACK.has(e.key)){ retreat(); e.preventDefault(); }
   else if (e.key === '+' || e.key === '='){ state.perform.speed = Math.min(100, state.perform.speed+5); if(state.perform.autoscroll) startAutoscroll(); updateSpeedLabel(); }
   else if (e.key === '-'){ state.perform.speed = Math.max(5, state.perform.speed-5); if(state.perform.autoscroll) startAutoscroll(); updateSpeedLabel(); }
+}
+
+/* ---- Pannello laterale ☰: lista brani dal brano e dalla FULLpage ----
+   Mostra la lista in cui stai lavorando (la scaletta o il repertorio in
+   esecuzione, il repertorio da cui hai aperto il brano, oppure la libreria
+   così come la stavi guardando). La casella in alto cerca in TUTTA la libreria
+   e si apre sempre vuota. */
+function drawerContext(){
+  const p = state.perform;
+  const byTitle = (a,b) => (a.title||'').localeCompare(b.title||'', 'it', { sensitivity:'base' });
+  if (p && (p.scaletta || p.list.length > 1))
+    return { label: p.name || (p.scaletta ? 'Scaletta' : 'In esecuzione'),
+      kind: p.scaletta ? 'Scaletta in esecuzione' : 'In esecuzione', songs: p.list, numbered: !!p.scaletta };
+  const sl = state.songFrom && state.setlists.find(x => x.id === state.songFrom);
+  if (sl){
+    const isSc = sl.kind === 'scaletta';
+    let songs = (sl.songIds||[]).map(id => state.songs.find(s => s.id === id)).filter(Boolean);
+    if (!isSc) songs = songs.slice().sort(byTitle);
+    return { label: sl.name, kind: isSc ? 'Scaletta' : 'Repertorio', songs, numbered: isSc };
+  }
+  return { label: 'Libreria', kind: state.query || state.tagFilter ? 'Libreria (come la stavi filtrando)' : 'Libreria', songs: librarySongs(), numbered: false };
+}
+/* Brano a schermo: in FULLpage quello in esecuzione; nella scaletta quello in cima alla vista. */
+function drawerCurrentId(){
+  const p = state.perform;
+  if (p && !p.scaletta) return p.list[p.index] && p.list[p.index].id;
+  if (p && p.scaletta){
+    const sc = perfScroll(), top = sc.getBoundingClientRect().top + 60;
+    let cur = null;
+    for (const sec of sc.querySelectorAll('.scaletta-song')) if (sec.getBoundingClientRect().top <= top) cur = sec;
+    const i = cur ? Number(cur.dataset.i) : 0;
+    return p.list[i] && p.list[i].id;
+  }
+  return state.songId;
+}
+function closeSongDrawer(){
+  const d = document.getElementById('songdrawer'); if (d) d.remove();
+  const b = document.querySelector('.drawer-back'); if (b) b.remove();
+  document.removeEventListener('keydown', drawerKey);
+}
+function drawerKey(e){ if (e.key === 'Escape' && !state.perform){ closeSongDrawer(); e.preventDefault(); } }
+function openSongDrawer(){
+  closeSongDrawer();
+  const ctx = drawerContext();
+  const cur = drawerCurrentId();
+  const back = document.createElement('div');
+  back.className = 'drawer-back';
+  const el = document.createElement('aside');
+  el.id = 'songdrawer'; el.className = 'songdrawer'; el.setAttribute('aria-label', 'Lista brani');
+  el.innerHTML = `<div class="dr-head"><div class="dr-title">${esc(ctx.label)}</div>
+      <button class="btn ghost sq" id="dr-x" title="Chiudi" aria-label="Chiudi">✕</button></div>
+    <div class="dr-search">${searchBoxHtml('drq', '', 'Cerca in tutta la libreria…')}</div>
+    <div class="dr-sub" id="dr-sub"></div>
+    <div class="dr-list" id="dr-list"></div>`;
+  document.body.appendChild(back); document.body.appendChild(el);
+  const listEl = el.querySelector('#dr-list'), sub = el.querySelector('#dr-sub');
+  const row = (s, n) => `<button class="dr-item${s.id === cur ? ' cur' : ''}" data-pick="${esc(s.id)}">
+      ${n ? `<span class="dr-n">${n}</span>` : ''}<span class="dr-t">${esc(s.title||'Senza titolo')}</span>
+      <span class="dr-a">${esc(s.artist||'')}</span></button>`;
+  const draw = q => {
+    if ((q || '').trim()){
+      const hits = searchSongs(state.songs, q);
+      sub.textContent = `Tutta la libreria · ${hits.length} ${hits.length === 1 ? 'risultato' : 'risultati'}`;
+      listEl.innerHTML = hits.map(s => row(s, '')).join('') || '<div class="empty">Nessun brano trovato.</div>';
+      listEl.scrollTop = 0;
+    } else {
+      sub.textContent = `${ctx.kind} · ${ctx.songs.length} brani`;
+      listEl.innerHTML = ctx.songs.map((s, i) => row(s, ctx.numbered ? (i < (state.perform && state.perform.baseLen || Infinity) ? i + 1 : '＋') : '')).join('')
+        || '<div class="empty">Nessun brano.</div>';
+      const c = listEl.querySelector('.dr-item.cur');
+      if (c) listEl.scrollTop = Math.max(0, c.offsetTop - listEl.clientHeight / 2 + c.offsetHeight / 2);
+    }
+  };
+  draw('');
+  bindSearchBox(el, 'drq', draw);
+  // Se rientri nella casella con del testo, è già tutto selezionato: scrivi e riparte da capo.
+  const qi = el.querySelector('#drq');
+  qi.addEventListener('focus', () => {
+    const had = qi.value;                    // solo il testo che c'era già, mai quello appena scritto
+    if (had) setTimeout(() => { if (qi.value === had){ try { qi.setSelectionRange(0, had.length); } catch(_){} } }, 0);
+  });
+  listEl.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-pick]'); if (!b) return;
+    closeSongDrawer();
+    pickFromDrawer(b.dataset.pick);
+  });
+  back.onclick = closeSongDrawer;
+  el.querySelector('#dr-x').onclick = closeSongDrawer;
+  document.addEventListener('keydown', drawerKey);
+}
+/* Apre il brano scelto nel pannello restando nel contesto in cui sei. */
+function pickFromDrawer(id){
+  const p = state.perform;
+  if (!p){ openSong(id, state.songFrom); return; }        // pagina brano: «back» torna alla stessa lista
+  const song = state.songs.find(s => s.id === id) || p.list.find(s => s.id === id);
+  if (!song) return;
+  stopAutoscroll();
+  if (p.scaletta){
+    const sc = perfScroll();
+    let i = p.list.findIndex(s => s.id === id);
+    let sec = i >= 0 ? sc.querySelector(`.scaletta-song[data-i="${i}"]`) : null;
+    if (!sec){
+      // Fuori scaletta (es. una richiesta): lo inserisco subito dopo il brano a schermo.
+      p.list.push(song); i = p.list.length - 1;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = scalettaBlockFor(song, i + 1, p.baseLen) ;
+      sec = tmp.firstElementChild;
+      const curId = drawerCurrentId();
+      const curIdx = p.list.findIndex(s => s.id === curId);
+      const after = sc.querySelector(`.scaletta-song[data-i="${curIdx}"]`);
+      const sep = document.createElement('div'); sep.className = 'scaletta-sep';
+      if (after){ after.after(sep); sep.after(sec); } else { sc.querySelector('.scaletta-end').before(sec); }
+      hydratePdfs(sec);
+    }
+    sec.scrollIntoView({ block: 'start' });
+    return;
+  }
+  let i = p.list.findIndex(s => s.id === id);
+  if (i < 0){ p.list.splice(p.index + 1, 0, song); i = p.index + 1; }   // fuori elenco: subito dopo, «‹ Prec» torna indietro
+  p.index = i; buildPerform();
 }
 
 /* ---- Impostazioni + backup ---- */

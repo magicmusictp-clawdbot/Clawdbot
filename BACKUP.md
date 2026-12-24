@@ -50,6 +50,7 @@ Per trovare il commit di una versione: `git log --oneline --grep="(v43)"`.
 
 | Versione | Data | Commit | Cosa cambia |
 |---|---|---|---|
+| v49 | 2026-12-24 | *(v49)* | Lista brani laterale ☰ con ricerca in tutta la libreria; titolo FULLpage giallo/rosso e col pinch-to-zoom |
 | v48 | 2026-12-23 | `38bbc0e` | Barra di caricamento della sincronizzazione |
 | v47 | 2026-12-21 | `c9bb10f` | Pulsante «Inverti tema» in Impostazioni; uscendo da un brano si torna alla lista col brano come terza voce |
 | v46 | 2026-12-20 | `e153109` | Icona 🎼 delle Scalette in negativo nei temi Scuro e Palco |
