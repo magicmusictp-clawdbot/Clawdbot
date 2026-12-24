@@ -32,11 +32,14 @@ Un brano è un contenitore con:
 casella del titolo nell'editor forza il MAIUSCOLO durante la digitazione.
 
 **Lista brani laterale ☰** (pagina del brano e FULLpage, anche nella scaletta in esecuzione):
-apre a destra la lista in cui stai lavorando — la scaletta o il repertorio in esecuzione, il
-repertorio da cui hai aperto il brano, oppure la libreria come la stavi guardando — con il brano
-attuale evidenziato. La casella in alto cerca in **tutta la libreria** e si apre **sempre vuota**
-(se ci rientri con del testo, è già selezionato: scrivi e riparte da capo). Tocca un brano per
-aprirlo; si chiude con ✕, toccando fuori o con Esc.
+apre a destra la lista in cui stai lavorando — la scaletta o il repertorio da cui hai aperto il
+brano (anche in FULLpage, dopo una modifica o dopo aver scelto altri brani dal pannello), oppure
+la libreria come la stavi guardando — con il brano attuale evidenziato. I brani aggiunti al volo
+in esecuzione sono in fondo, segnati ＋.
+La casella in alto cerca **dentro quella lista**; spunta **«Cerca in tutta la libreria»** per
+cercare ovunque. All'apertura la casella è **sempre vuota** e la spunta tolta (se rientri nella
+casella con del testo, è già selezionato: scrivi e riparte da capo). Tocca un brano per aprirlo;
+si chiude con ✕, toccando fuori o con Esc.
 - In **FULLpage** un brano fuori elenco (es. una richiesta) entra subito dopo quello attuale:
   «‹ Prec» ti riporta dov'eri. Nella **scaletta in esecuzione** entra dopo il brano a schermo,
   segnato «fuori scaletta». La scaletta e i repertori salvati **non cambiano**.

@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v49';
+const APP_VERSION = 'v50';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -925,7 +925,7 @@ function renderEditor(){
      <div id="mediarows">${mediaRowsHtml()}</div>
      <div class="row"><button class="btn" data-addmedia="1">＋ Aggiungi spartito</button></div>
    </div>`;
-  $app.querySelector('[data-cancel]').onclick = () => { state.view = s.id?'song':'library'; if(s.id){ openSong(s.id);} else render(); };
+  $app.querySelector('[data-cancel]').onclick = () => { state.view = s.id?'song':'library'; if(s.id){ openSong(s.id, state.songFrom);} else render(); };
   $app.querySelector('[data-save]').onclick = saveEditor;
   // Titolo: SEMPRE in maiuscolo (anche nel dato), forzato mentre si digita.
   const titleInp = document.getElementById('e-title');
@@ -1028,7 +1028,7 @@ async function saveEditor(){
   if (s.capo == null) s.capo = parsed.meta.capo ? parseInt(parsed.meta.capo,10)||0 : 0;
   await db.putSong(s);
   await refreshData();
-  openSong(s.id);
+  openSong(s.id, state.songFrom);   // resta nel repertorio/scaletta da cui l'avevi aperto
   maybeSync();
   toast('Salvato');
 }
@@ -1250,8 +1250,8 @@ function renderSetlist(){
      </div>`;
   bindNav();
   if (isScaletta) $app.querySelector('[data-scal]').onclick = () =>
-    startScaletta(songs, sl.name);
-  else $app.querySelector('[data-run]').onclick = () => startPerform(songs, 0, sl.name);
+    startScaletta(songs, sl.name, sl.id);
+  else $app.querySelector('[data-run]').onclick = () => startPerform(songs, 0, sl.name, sl.id);
   if (songs.length) $app.querySelector('[data-sharesl]').onclick = () =>
     shareSongsFile(songs, [{ name: sl.name, songIds: sl.songIds, kind: sl.kind }], kindWord + '-' + sl.name);
   $app.querySelector('[data-add]').onclick = () => showAddPicker(sl);
@@ -1327,10 +1327,12 @@ function showAddPicker(sl){
 
 /* ---- Modalità esecuzione (palco) ---- */
 let performEl = null, autoscrollTimer = null;
-function startPerform(list, index, name){
+function startPerform(list, index, name, fromSetlist){
   // Copia della lista: dal pannello ☰ si possono aggiungere brani fuori elenco
   // senza toccare il repertorio salvato.
-  state.perform = { list: list.slice(), index, name: name || '', autoscroll: false, speed: 40, viewKeys: {} };
+  // fromSetlist: repertorio/scaletta di provenienza (per la lista ☰); se manca, quello del brano aperto.
+  state.perform = { list: list.slice(), index, name: name || '', fromSetlist: fromSetlist || state.songFrom || null,
+    autoscroll: false, speed: 40, viewKeys: {} };
   buildPerform();
   document.addEventListener('keydown', performKey, true);
 }
@@ -1356,10 +1358,11 @@ function scalettaBlockFor(song, pos, total, viewKey){
     ${inner}
   </section>`;
 }
-function startScaletta(list, name){
+function startScaletta(list, name, fromSetlist){
   if (!list || !list.length) return;
   list = list.slice();   // i brani aggiunti dal pannello ☰ vanno in coda solo qui, non nella scaletta salvata
-  state.perform = { list, index: 0, name: name || '', baseLen: list.length, autoscroll: false, speed: 40, scaletta: true, viewKeys: {} };
+  state.perform = { list, index: 0, name: name || '', fromSetlist: fromSetlist || null, baseLen: list.length,
+    autoscroll: false, speed: 40, scaletta: true, viewKeys: {} };
   const blocks = list.map((s,i) => scalettaBlockFor(s, i+1, list.length))
     .join('<div class="scaletta-sep"></div>');
   if (performEl) performEl.remove();
@@ -1529,17 +1532,24 @@ function performKey(e){
 function drawerContext(){
   const p = state.perform;
   const byTitle = (a,b) => (a.title||'').localeCompare(b.title||'', 'it', { sensitivity:'base' });
-  if (p && (p.scaletta || p.list.length > 1))
-    return { label: p.name || (p.scaletta ? 'Scaletta' : 'In esecuzione'),
-      kind: p.scaletta ? 'Scaletta in esecuzione' : 'In esecuzione', songs: p.list, numbered: !!p.scaletta };
-  const sl = state.songFrom && state.setlists.find(x => x.id === state.songFrom);
+  // Scaletta in esecuzione: il suo ordine, più i brani «fuori scaletta» aggiunti (＋).
+  if (p && p.scaletta)
+    return { label: p.name || 'Scaletta', kind: 'Scaletta in esecuzione', songs: p.list, numbered: true, base: p.baseLen, whole: false };
+  // Il repertorio (o la scaletta) da cui arrivi — anche in FULLpage e dopo aver
+  // scelto altri brani dal pannello —, più quelli aggiunti al volo in esecuzione (＋).
+  const from = p ? p.fromSetlist : state.songFrom;
+  const sl = from && state.setlists.find(x => x.id === from);
   if (sl){
     const isSc = sl.kind === 'scaletta';
     let songs = (sl.songIds||[]).map(id => state.songs.find(s => s.id === id)).filter(Boolean);
     if (!isSc) songs = songs.slice().sort(byTitle);
-    return { label: sl.name, kind: isSc ? 'Scaletta' : 'Repertorio', songs, numbered: isSc };
+    const base = songs.length;
+    if (p) for (const s of p.list) if (!songs.some(x => x.id === s.id)) songs.push(s);
+    return { label: sl.name, kind: isSc ? 'Scaletta' : 'Repertorio', songs, numbered: isSc, base, whole: false };
   }
-  return { label: 'Libreria', kind: state.query || state.tagFilter ? 'Libreria (come la stavi filtrando)' : 'Libreria', songs: librarySongs(), numbered: false };
+  const filtered = !!(state.query || state.tagFilter);
+  return { label: 'Libreria', kind: filtered ? 'Libreria (come la stavi filtrando)' : 'Libreria',
+    songs: librarySongs(), numbered: false, base: Infinity, whole: !filtered };
 }
 /* Brano a schermo: in FULLpage quello in esecuzione; nella scaletta quello in cima alla vista. */
 function drawerCurrentId(){
@@ -1570,7 +1580,8 @@ function openSongDrawer(){
   el.id = 'songdrawer'; el.className = 'songdrawer'; el.setAttribute('aria-label', 'Lista brani');
   el.innerHTML = `<div class="dr-head"><div class="dr-title">${esc(ctx.label)}</div>
       <button class="btn ghost sq" id="dr-x" title="Chiudi" aria-label="Chiudi">✕</button></div>
-    <div class="dr-search">${searchBoxHtml('drq', '', 'Cerca in tutta la libreria…')}</div>
+    <div class="dr-search">${searchBoxHtml('drq', '', ctx.whole ? 'Cerca in tutta la libreria…' : 'Cerca in ' + ctx.label + '…')}
+      ${ctx.whole ? '' : `<label class="dr-all"><input type="checkbox" id="dr-all"> Cerca in tutta la libreria</label>`}</div>
     <div class="dr-sub" id="dr-sub"></div>
     <div class="dr-list" id="dr-list"></div>`;
   document.body.appendChild(back); document.body.appendChild(el);
@@ -1578,15 +1589,22 @@ function openSongDrawer(){
   const row = (s, n) => `<button class="dr-item${s.id === cur ? ' cur' : ''}" data-pick="${esc(s.id)}">
       ${n ? `<span class="dr-n">${n}</span>` : ''}<span class="dr-t">${esc(s.title||'Senza titolo')}</span>
       <span class="dr-a">${esc(s.artist||'')}</span></button>`;
+  const allBox = el.querySelector('#dr-all');
+  const numOf = i => i < ctx.base ? (ctx.numbered ? i + 1 : '') : '＋';   // ＋ = aggiunto al volo, fuori elenco
+  let lastQ = '';
   const draw = q => {
-    if ((q || '').trim()){
-      const hits = searchSongs(state.songs, q);
-      sub.textContent = `Tutta la libreria · ${hits.length} ${hits.length === 1 ? 'risultato' : 'risultati'}`;
-      listEl.innerHTML = hits.map(s => row(s, '')).join('') || '<div class="empty">Nessun brano trovato.</div>';
+    lastQ = q || '';
+    const wide = ctx.whole || (allBox && allBox.checked);
+    if (lastQ.trim()){
+      const pool = wide ? state.songs : ctx.songs;
+      const hits = searchSongs(pool, lastQ);
+      sub.textContent = `${wide ? 'Tutta la libreria' : ctx.label} · ${hits.length} ${hits.length === 1 ? 'risultato' : 'risultati'}`;
+      listEl.innerHTML = hits.map(s => row(s, wide ? '' : numOf(ctx.songs.indexOf(s)))).join('')
+        || `<div class="empty">Nessun brano trovato${wide ? '' : ' qui. Spunta «Cerca in tutta la libreria» per cercare ovunque'}.</div>`;
       listEl.scrollTop = 0;
     } else {
       sub.textContent = `${ctx.kind} · ${ctx.songs.length} brani`;
-      listEl.innerHTML = ctx.songs.map((s, i) => row(s, ctx.numbered ? (i < (state.perform && state.perform.baseLen || Infinity) ? i + 1 : '＋') : '')).join('')
+      listEl.innerHTML = ctx.songs.map((s, i) => row(s, numOf(i))).join('')
         || '<div class="empty">Nessun brano.</div>';
       const c = listEl.querySelector('.dr-item.cur');
       if (c) listEl.scrollTop = Math.max(0, c.offsetTop - listEl.clientHeight / 2 + c.offsetHeight / 2);
@@ -1594,6 +1612,10 @@ function openSongDrawer(){
   };
   draw('');
   bindSearchBox(el, 'drq', draw);
+  if (allBox) allBox.onchange = () => {
+    el.querySelector('#drq').placeholder = allBox.checked ? 'Cerca in tutta la libreria…' : 'Cerca in ' + ctx.label + '…';
+    draw(lastQ);
+  };
   // Se rientri nella casella con del testo, è già tutto selezionato: scrivi e riparte da capo.
   const qi = el.querySelector('#drq');
   qi.addEventListener('focus', () => {
