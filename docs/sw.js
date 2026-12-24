@@ -1,6 +1,6 @@
 /* sw.js — service worker: rende l'app disponibile offline.
    Cambia CACHE ad ogni rilascio per aggiornare i file in cache. */
-const CACHE = 'offsong-v50';
+const CACHE = 'offsong-v51';
 const ASSETS = [
   './',
   './index.html',
@@ -33,7 +33,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache:'reload' = sempre dal sito, mai dalla cache HTTP del browser: altrimenti Safari
+  // può mettere nella cache nuova un file vecchio (es. styles.css) e la versione nuova
+  // gira con l'aspetto di quella prima.
+  e.waitUntil(caches.open(CACHE)
+    .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

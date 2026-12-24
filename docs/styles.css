@@ -65,7 +65,15 @@ html[data-theme="stage"]{
 .songdrawer .dr-all{ display:flex; align-items:center; gap:8px; padding:2px 2px 8px; font-size:14px; color:var(--text); cursor:pointer; }
 .songdrawer .dr-all input{ width:20px; height:20px; accent-color:var(--accent); }
 .songdrawer .dr-sub{ padding:0 14px 6px; font-size:13px; color:var(--muted); }
-.songdrawer .dr-list{ flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:0 8px 12px; position:relative; }
+/* L'elenco scorre SEMPRE col dito, qualunque sia il contenuto (lista o risultati):
+   min-height:0 lo lascia restringere nel pannello (su iPad senza questo non scorre),
+   il contenuto alto almeno 100%+1px tiene attivo lo scorrimento anche con pochi brani,
+   e overscroll-behavior:contain non trascina la pagina sotto. */
+.songdrawer .dr-list{
+  flex:1 1 0; min-height:0; overflow-y:scroll; -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain; touch-action:pan-y; padding:0 8px; position:relative;
+}
+.songdrawer .dr-inner{ min-height:calc(100% + 1px); padding-bottom:24px; position:relative; }
 .dr-item{
   display:flex; align-items:baseline; gap:8px; width:100%; min-height:46px; padding:12px 8px;
   text-align:left; font:inherit; color:var(--text); background:none; border:0;
@@ -161,8 +169,10 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .empty .big{ font-size:46px; margin-bottom:8px; }
 
 /* ---- Visualizzazione canzone ---- */
-.songhead{ margin-bottom:14px; }
-.songhead .t{ font-size:26px; font-weight:800; letter-spacing:-.02em; line-height:1.1; text-transform:uppercase; }
+.songhead{ margin-bottom:14px; touch-action:pan-y; }   /* pan al browser, pinch a noi (come sul testo) */
+.songhead .t{ font-weight:800; letter-spacing:-.02em; line-height:1.1; text-transform:uppercase;
+  color:var(--ptitle);                                  /* come in FULLpage: giallo su Scuro/Palco, rosso su Chiaro */
+  font-size:clamp(20px, calc(var(--lyric-size) * 1.3), 80px); }   /* 26px col testo a 20px; segue il pinch-to-zoom */
 /* Titoli brano sempre in MAIUSCOLO, ovunque compaiano. */
 .perform .pt, .scaletta-head .st, .livetitle, #e-title{ text-transform:uppercase; }
 .songhead .a{ color:var(--muted); font-size:16px; margin-top:4px; }

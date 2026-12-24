@@ -93,6 +93,8 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
 - ✅ **Scalette vs Repertori** separati: i **Repertori** restano in ordine alfabetico senza ▲▼;
   le **Scalette** tengono l'ordine di esecuzione (▲▼) e si eseguono con **scorrimento continuo**
   tra i brani (▶ Esegui scaletta), senza uscire/rientrare da ogni brano.
+- ✅ **Titolo colorato e col pinch anche nella pagina del brano** (v51); lista ☰ sempre
+  scorrevole; aggiornamento dell'app che non riusa mai file vecchi dalla cache del browser.
 - ✅ **Lista ☰ fedele al repertorio** (v50): resta quella del repertorio/scaletta d'origine anche in
   FULLpage e dopo modifica/salva; ricerca dentro la lista, con la spunta «Cerca in tutta la libreria».
 - ✅ **Lista brani laterale ☰** (v49) nella pagina del brano e in FULLpage: lista del contesto

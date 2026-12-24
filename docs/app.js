@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v50';
+const APP_VERSION = 'v51';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -770,6 +770,8 @@ function renderSong(){
    </div>`;
   // Alla PRIMA apertura parti dalla prima riga (non dall'ultima posizione di
   // scroll); nei ri-disegni (cambio Tono/accordi) lascia lo scroll dov'è.
+  // Il titolo cresce col testo: si può pizzicare anche sopra il titolo.
+  enablePinchZoom($app.querySelector('.songhead'));
   if (state._scrollSongTop){
     state._scrollSongTop = false;
     window.scrollTo(0, 0);
@@ -1583,9 +1585,10 @@ function openSongDrawer(){
     <div class="dr-search">${searchBoxHtml('drq', '', ctx.whole ? 'Cerca in tutta la libreria…' : 'Cerca in ' + ctx.label + '…')}
       ${ctx.whole ? '' : `<label class="dr-all"><input type="checkbox" id="dr-all"> Cerca in tutta la libreria</label>`}</div>
     <div class="dr-sub" id="dr-sub"></div>
-    <div class="dr-list" id="dr-list"></div>`;
+    <div class="dr-list" id="dr-scroll"><div class="dr-inner" id="dr-list"></div></div>`;
   document.body.appendChild(back); document.body.appendChild(el);
-  const listEl = el.querySelector('#dr-list'), sub = el.querySelector('#dr-sub');
+  // listEl = contenuto, scroller = la parte che scorre (sempre, anche con pochi brani)
+  const listEl = el.querySelector('#dr-list'), scroller = el.querySelector('#dr-scroll'), sub = el.querySelector('#dr-sub');
   const row = (s, n) => `<button class="dr-item${s.id === cur ? ' cur' : ''}" data-pick="${esc(s.id)}">
       ${n ? `<span class="dr-n">${n}</span>` : ''}<span class="dr-t">${esc(s.title||'Senza titolo')}</span>
       <span class="dr-a">${esc(s.artist||'')}</span></button>`;
@@ -1601,13 +1604,13 @@ function openSongDrawer(){
       sub.textContent = `${wide ? 'Tutta la libreria' : ctx.label} · ${hits.length} ${hits.length === 1 ? 'risultato' : 'risultati'}`;
       listEl.innerHTML = hits.map(s => row(s, wide ? '' : numOf(ctx.songs.indexOf(s)))).join('')
         || `<div class="empty">Nessun brano trovato${wide ? '' : ' qui. Spunta «Cerca in tutta la libreria» per cercare ovunque'}.</div>`;
-      listEl.scrollTop = 0;
+      scroller.scrollTop = 0;
     } else {
       sub.textContent = `${ctx.kind} · ${ctx.songs.length} brani`;
       listEl.innerHTML = ctx.songs.map((s, i) => row(s, numOf(i))).join('')
         || '<div class="empty">Nessun brano.</div>';
       const c = listEl.querySelector('.dr-item.cur');
-      if (c) listEl.scrollTop = Math.max(0, c.offsetTop - listEl.clientHeight / 2 + c.offsetHeight / 2);
+      if (c) scroller.scrollTop = Math.max(0, c.offsetTop - scroller.clientHeight / 2 + c.offsetHeight / 2);
     }
   };
   draw('');

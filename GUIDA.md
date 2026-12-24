@@ -44,9 +44,12 @@ si chiude con ✕, toccando fuori o con Esc.
   «‹ Prec» ti riporta dov'eri. Nella **scaletta in esecuzione** entra dopo il brano a schermo,
   segnato «fuori scaletta». La scaletta e i repertori salvati **non cambiano**.
 
-**FULLpage — titolo:** giallo nel tema Scuro e Palco, rosso nel Chiaro, e cresce o si
-rimpicciolisce insieme al testo con il **pinch-to-zoom** (si può pizzicare anche sulla barra del
-titolo).
+**Titolo del brano** (pagina normale **e** FULLpage): giallo nel tema Scuro e Palco, rosso nel
+Chiaro, e cresce o si rimpicciolisce insieme al testo con il **pinch-to-zoom** (si può pizzicare
+anche sopra il titolo).
+
+La lista del pannello ☰ **scorre sempre col dito**, qualunque sia il contenuto (lista o risultati
+della ricerca), senza trascinare la pagina sotto.
 
 ## 3. Libreria e ricerca
 - Ordinamento A→Z / artista / recenti; filtri per **tag**.
