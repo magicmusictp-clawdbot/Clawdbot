@@ -50,6 +50,7 @@ Per trovare il commit di una versione: `git log --oneline --grep="(v43)"`.
 
 | Versione | Data | Commit | Cosa cambia |
 |---|---|---|---|
+| v53 | 2026-12-29 | `PENDING53` | Repertori e scalette si sincronizzano da soli dopo ogni modifica; pillola «✓ aggiunto» rossa nel «+ Brani» |
 | v52 | 2026-12-24 | `5dcdddb` | Pulsante ☰ più grande e con bordo |
 | v51 | 2026-12-24 | `121b22d` | Titolo giallo/rosso e col pinch anche nella pagina del brano; lista ☰ sempre scorrevole; aggiornamento senza file vecchi in cache |
 | v50 | 2026-12-24 | `fe25e1b` | Correzione: la lista ☰ resta quella del repertorio d'origine; spunta «Cerca in tutta la libreria» |

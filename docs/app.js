@@ -12,7 +12,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v52';
+const APP_VERSION = 'v53';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -1014,6 +1014,31 @@ function maybeSync(){
   try { const st = sync.syncState(); if (st.enabled && st.online && st.role === 'editor') sync.syncNow(); }
   catch(e){ /* non bloccante */ }
 }
+// v53: dopo una modifica a repertori/scalette la sincronizzazione parte da sola, con un breve
+// ritardo: chi aggiunge brani a raffica fa partire un solo sync, a fine raffica. Se un sync è
+// già in corso aspetta che finisca (altrimenti l'ultima modifica resterebbe fuori).
+let syncSoonTimer = null;
+function syncSoon(delay = 2500){
+  clearTimeout(syncSoonTimer);
+  syncSoonTimer = setTimeout(() => {
+    try {
+      const st = sync.syncState();
+      if (!(st.enabled && st.online && st.role === 'editor')) return;
+      if (st.syncing){ syncSoon(3000); return; }
+      sync.syncNow();
+    } catch(e){ /* non bloccante */ }
+  }, delay);
+}
+// Modifica un repertorio/scaletta partendo dalla copia SALVATA (la sync può averla aggiornata
+// mentre era aperta a video), poi salva e programma il sync. Ritorna il record salvato.
+async function editSetlist(id, mutate){
+  const cur = await db.getSetlist(id);
+  if (!cur) return null;
+  mutate(cur);
+  await db.putSetlist(cur);
+  syncSoon();
+  return cur;
+}
 
 async function saveEditor(){
   const s = state.editing;
@@ -1070,6 +1095,7 @@ function renderSetlists(){
     const name = prompt('Nome del repertorio:', 'Repertorio ' + new Date().toLocaleDateString('it-IT'));
     if (!name) return;
     const sl = await db.putSetlist({ name, songIds: [] });
+    syncSoon();
     await refreshData(); openSetlist(sl.id);
   };
   $app.querySelector('[data-impsl]').onclick = () => importSetlistSheet();
@@ -1117,6 +1143,7 @@ function renderScalettas(){
     const name = prompt('Nome della scaletta:', 'Scaletta ' + new Date().toLocaleDateString('it-IT'));
     if (!name) return;
     const sl = await db.putSetlist({ name, songIds: [], kind: 'scaletta' });
+    syncSoon();
     await refreshData(); state.setlistId = sl.id; state.view = 'setlist'; render();
   };
   $app.querySelectorAll('[data-sl]').forEach(c => c.onclick = () => { state.setlistId = c.dataset.sl; state.view='setlist'; render(); });
@@ -1263,8 +1290,9 @@ function renderSetlist(){
     listEl.querySelectorAll('[data-up]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.up, -1));
     listEl.querySelectorAll('[data-down]').forEach(b => b.onclick = () => moveInSetlist(sl, +b.dataset.down, +1));
     listEl.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
-      sl.songIds = sl.songIds.filter(id => id !== b.dataset.rm);
-      await db.putSetlist(sl); await refreshData(); render();
+      const rm = b.dataset.rm;
+      await editSetlist(sl.id, x => { x.songIds = (x.songIds || []).filter(id => id !== rm); });
+      await refreshData(); render();
     });
   };
   bindRows();
@@ -1283,14 +1311,18 @@ function renderSetlist(){
   };
   $app.querySelector('[data-rensl]').onclick = async () => {
     const n = prompt('Nuovo nome:', sl.name); if (!n) return;
-    sl.name = n; await db.putSetlist(sl); await refreshData(); render();
+    await editSetlist(sl.id, x => { x.name = n; });
+    await refreshData(); render();
   };
 }
 async function moveInSetlist(sl, i, dir){
   const j = i + dir;
   if (j < 0 || j >= sl.songIds.length) return;
-  [sl.songIds[i], sl.songIds[j]] = [sl.songIds[j], sl.songIds[i]];
-  await db.putSetlist(sl); await refreshData(); render();
+  await editSetlist(sl.id, x => {
+    const ids = x.songIds || [];
+    if (i < ids.length && j < ids.length) [ids[i], ids[j]] = [ids[j], ids[i]];
+  });
+  await refreshData(); render();
 }
 function showAddPicker(sl){
   const avail = state.songs;
@@ -1311,15 +1343,20 @@ function showAddPicker(sl){
       return `<div class="card" data-pick="${esc(s.id)}">
           <div class="grow"><div class="title">${esc(s.title||'Senza titolo')}</div>
           <div class="sub">${esc(s.artist||'—')}</div></div>
-          <span class="pill">${inSet?'✓ aggiunto':'+ aggiungi'}</span></div>`;
+          <span class="pill pick${inSet?' added':''}">${inSet?'✓ aggiunto':'+ aggiungi'}</span></div>`;
     }).join('') || (avail.length ? '<div class="empty">Nessun brano trovato.</div>' : '<div class="empty">Nessun brano in libreria.</div>');
     listEl.querySelectorAll('[data-pick]').forEach(c => c.onclick = async () => {
       const id = c.dataset.pick;
-      if (!sl.songIds.includes(id)){ sl.songIds.push(id); }
-      else { sl.songIds = sl.songIds.filter(x => x!==id); }
-      await db.putSetlist(sl); await refreshData();
+      const saved = await editSetlist(sl.id, x => {
+        const ids = x.songIds || [];
+        x.songIds = ids.includes(id) ? ids.filter(y => y !== id) : ids.concat(id);
+      });
+      if (saved) sl = saved;
+      await refreshData();
       const now = sl.songIds.includes(id);
-      c.querySelector('.pill').textContent = now ? '✓ aggiunto' : '+ aggiungi';
+      const pill = c.querySelector('.pill');
+      pill.textContent = now ? '✓ aggiunto' : '+ aggiungi';
+      pill.classList.toggle('added', now);
     });
   };
   draw();

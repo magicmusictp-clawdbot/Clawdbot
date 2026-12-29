@@ -424,6 +424,9 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .conflictpre{ white-space:pre-wrap; max-height:40vh; overflow:auto; font-size:14px;
   background:var(--surface-2); padding:8px; border-radius:8px; }
 .pill.pill-warn{ background:#e0a100; color:#000; border-color:transparent; }
+/* v53: nel «+ Brani» il brano già messo nel repertorio/scaletta ha la pillola ROSSA (in tutti i temi) */
+.pill.pick{ font-size:13px; padding:5px 11px; }
+.pill.pick.added{ background:#e4121f; color:#fff; border-color:#e4121f; }
 
 /* Linguette delle viste del brano (testo & accordi / spartiti), v40 */
 .viewbar{ display:flex; align-items:center; gap:8px; margin:12px 0 4px; }

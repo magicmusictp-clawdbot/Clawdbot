@@ -232,3 +232,23 @@ test('14. barra di caricamento: avanza sempre, conta i blocchi degli spartiti e 
   const c = await bySid(C, 's14');
   assert.ok((c.media || []).some(m => m.id === 'att14' && m.dataUrl === big), 'spartito scaricato su C');
 });
+
+test('15. repertorio modificato mentre il sync lo sta caricando: la modifica non si perde (v53)', async () => {
+  const x = await newSong(A, 's15a'), y = await newSong(A, 's15b');
+  await syncDev(A);
+  const sl = await A.db.putSetlist({ id: A.db.uid(), shareId: 'rp15', name: 'NUOVO REP', songIds: [x.id] });
+  let tapped = false;
+  globalThis.__fsAfterSet = async (path) => {
+    if (path !== 'setlists/rp15' || tapped) return;
+    tapped = true;                                   // l'utente tocca «+ aggiungi» durante l'upload
+    const cur = await A.db.getSetlist(sl.id); cur.songIds = [...cur.songIds, y.id]; await A.db.putSetlist(cur);
+  };
+  try { await A.sync.pushAll(); } finally { globalThis.__fsAfterSet = null; }
+  assert.ok(tapped, 'il gancio deve essere scattato');
+  assert.deepEqual((await A.db.getSetlist(sl.id)).songIds, [x.id, y.id], 'la modifica fatta durante il caricamento è rimasta');
+  await syncDev(A);                                  // il sync successivo la porta sul cloud
+  assert.deepEqual(store().get('setlists/rp15').songIds, ['s15a', 's15b']);
+  await syncDev(B);
+  const b = (await B.db.allSetlists()).find(s => s.shareId === 'rp15');
+  assert.equal(b.songIds.length, 2, 'arriva anche all\'altro dispositivo');
+});

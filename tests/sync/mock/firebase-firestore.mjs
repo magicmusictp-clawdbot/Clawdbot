@@ -32,6 +32,8 @@ export async function setDoc(ref, data, opts){
     const err = new Error('Missing or insufficient permissions.'); err.code = 'permission-denied'; throw err;
   }
   store.set(ref.path, (opts && opts.merge && prev) ? { ...prev, ...d } : d);
+  // Gancio per i test: simula ciò che l'utente fa MENTRE la scrittura è in viaggio.
+  if (globalThis.__fsAfterSet) await globalThis.__fsAfterSet(ref.path);
 }
 export async function getDocs(q){
   const depth = q.path.split('/').length + 1;

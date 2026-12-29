@@ -96,6 +96,13 @@ della ricerca), senza trascinare la pagina sotto.
   aprendolo, la ricerca ti porta già al brano. Dentro un repertorio la casella filtra i suoi
   brani (1 lettera = iniziale, come in libreria). Anche **+ Brani** ha la sua casella di ricerca.
   Le scalette non hanno la casella (sono corte e lì conta l'ordine ▲▼).
+- **+ Brani** — tocca un brano per metterlo nel repertorio/scaletta: la pillola diventa
+  **rossa** con «✓ aggiunto»; toccala di nuovo per toglierlo (torna grigia «+ aggiungi»).
+- **Sincronizzazione automatica** (v53) — se sei editor (o admin) e online, ogni modifica a un
+  repertorio o a una scaletta (crearla, aggiungere/togliere brani, ▲▼, rinominarla) parte da sola
+  verso il cloud un paio di secondi dopo l'ultimo tocco: puoi aggiungere brani a raffica, parte un
+  solo sync alla fine. Gli altri la ricevono al loro sync successivo (apertura dell'app o
+  «↻ Sincronizza ora»).
 
 ## 7. 🔔 Notifica alla band (la funzione chiave)
 Un membro apre un brano e tocca la **campanella 🔔** (in fondo alla riga dei comandi, **tutta a destra**;
@@ -157,7 +164,9 @@ il pulsante non compare (per non consumare quota Firebase con le immagini).
 
 ## 10. Come le modifiche arrivano al database (sync online)
 - Il salvataggio è sempre **prima in locale** (IndexedDB): funzioni anche offline.
-- Quando sei **online e loggato come editor**, la modifica viene **sincronizzata** su Firebase.
+- Quando sei **online e loggato come editor**, la modifica viene **sincronizzata** su Firebase:
+  da sola quando salvi un brano o modifichi un repertorio/una scaletta (v53), all'apertura
+  dell'app, al ritorno online, oppure con **«↻ Sincronizza ora»** in Impostazioni.
   Il sync è **incrementale** (manda solo ciò che è cambiato) per restare nella quota gratuita.
 - **Barra di caricamento:** se il sync dura più di un attimo, in basso a destra compare una barra
   con la percentuale complessiva e il passo in corso: *1/3 Scarico brani e repertori*,

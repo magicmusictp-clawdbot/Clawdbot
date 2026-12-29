@@ -599,7 +599,11 @@ async function pushAllInner(onProgress, prog){
       }
       throw e;
     }
-    sl.syncSig = sig; await db.putSetlist(sl);
+    // Il cloud ora ha la versione «sig». Rileggi il record: se nel frattempo (sync automatico
+    // mentre l'utente aggiunge brani) è cambiato, NON sovrascriverlo con la copia letta prima;
+    // la firma resta quella caricata, così il prossimo push manda la modifica nuova.
+    const cur = await db.getSetlist(sl.id);
+    if (cur){ cur.syncSig = sig; await db.putSetlist(cur); }
     pushed++;
     if (step) step.tick();
   }

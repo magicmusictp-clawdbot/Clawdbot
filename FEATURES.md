@@ -90,6 +90,9 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
    (fragile e spesso vietato): si usa copia→incolla.
 
 ### Extra aggiunti in Fase 3
+- ✅ **Repertori e scalette si sincronizzano da soli** (v53) dopo ogni modifica (crea, aggiungi,
+  togli, ▲▼, rinomina), con un solo sync a fine raffica; nel «+ Brani» la pillola «✓ aggiunto» è rossa.
+  Una modifica fatta mentre il sync carica il repertorio non va più persa (test 15 della suite sync).
 - ✅ **Scalette vs Repertori** separati: i **Repertori** restano in ordine alfabetico senza ▲▼;
   le **Scalette** tengono l'ordine di esecuzione (▲▼) e si eseguono con **scorrimento continuo**
   tra i brani (▶ Esegui scaletta), senza uscire/rientrare da ogni brano.
