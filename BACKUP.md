@@ -50,7 +50,7 @@ Per trovare il commit di una versione: `git log --oneline --grep="(v43)"`.
 
 | Versione | Data | Commit | Cosa cambia |
 |---|---|---|---|
-| v54 | 2026-12-30 | `PENDING54` | Importa BPM e tonalità: il Tono dei brani si imposta da un elenco di tonalità di esecuzione |
+| v54 | 2026-12-30 | `567b392` | Importa BPM e tonalità: il Tono dei brani si imposta da un elenco di tonalità di esecuzione |
 | v53 | 2026-12-29 | `2936528` | Repertori e scalette si sincronizzano da soli dopo ogni modifica; pillola «✓ aggiunto» rossa nel «+ Brani» |
 | v52 | 2026-12-24 | `5dcdddb` | Pulsante ☰ più grande e con bordo |
 | v51 | 2026-12-24 | `121b22d` | Titolo giallo/rosso e col pinch anche nella pagina del brano; lista ☰ sempre scorrevole; aggiornamento senza file vecchi in cache |
