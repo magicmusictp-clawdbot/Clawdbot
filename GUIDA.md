@@ -114,6 +114,8 @@ della ricerca), senza trascinare la pagina sotto.
   Nella lista le pillole **rosse** sono le tonalità impostate lì. **«⬇︎ Importa tonalità»** le
   imposta tutte da un elenco (stesso formato e stesse regole di «Importa BPM e tonalità»);
   **«⬆︎ Esporta elenco»** dà l'elenco della lista con le tonalità attuali. Si sincronizzano a tutti.
+  Negli elenchi i titoli si abbinano anche se scritti in modo diverso (v57): accenti, apostrofi,
+  punteggiatura e «&» non contano, e se l'artista non coincide basta il titolo, purché unico.
 - **Sincronizzazione automatica** (v53) — se sei editor (o admin) e online, ogni modifica a un
   repertorio o a una scaletta (crearla, aggiungere/togliere brani, ▲▼, rinominarla) parte da sola
   verso il cloud un paio di secondi dopo l'ultimo tocco: puoi aggiungere brani a raffica, parte un

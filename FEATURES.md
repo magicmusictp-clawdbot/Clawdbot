@@ -90,6 +90,8 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
    (fragile e spesso vietato): si usa copia→incolla.
 
 ### Extra aggiunti in Fase 3
+- ✅ **Abbinamento tollerante dei titoli** negli elenchi di tonalità (v57): accenti, apostrofi,
+  punteggiatura e artista scritto diversamente non impediscono l'abbinamento (titolo unico).
 - ✅ **Tonalità del repertorio sempre separate** (v56): senza spunta, il Tono cambiato aprendo un brano
   da un repertorio/scaletta vale solo lì; l'elenco principale si cambia dalla libreria o con
   «↦ anche nell'elenco».

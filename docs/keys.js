@@ -96,7 +96,11 @@ export function detectKey(body, minor){
   return { root: best.t, minor: !!minor, label: keyLabel(best.t, minor) };
 }
 
-const norm = s => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+// Confronto dei titoli tollerante (v57): senza accenti, apostrofi e punteggiatura, «&» = «e».
+// Così «Bamboléo» = «BAMBOLEO», «Can't Take…» = «CANT TAKE…», «A mano a mano (femminile)» =
+// «A MANO A MANO - FEMMINILE».
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/['’`´]/g, '').replace(/&/g, ' e ').replace(/[^a-z0-9]+/g, ' ').trim();
 const toneOf = semis => { const d = ((semis % 12) + 12) % 12; return d > 6 ? d - 12 : d; };   // -5..+6
 
 /* Tonalità in cui SUONA il brano (scritta + Tono), per la libreria e l'elenco esportato. */
@@ -124,11 +128,12 @@ export function planKeys(songs, data){
     if (!target){ plan.invalid.push(label + ' («' + r.playKey + '»)'); continue; }
     let s = (r.shareId && byShare.get(r.shareId)) || null;
     if (!s){
+      // Titolo + artista; se l'artista è scritto in un altro modo («Rettore» / «Donatella
+      // Rettore»), basta il titolo, ma solo se nella libreria (o nel repertorio) è unico.
       const k = norm(r.title) + '|' + norm(r.artist);
-      if (r.artist){
-        if (byKey.get(k) === null){ plan.ambiguous.push(label); continue; }
-        s = byKey.get(k) || null;
-      } else {
+      if (r.artist && byKey.get(k) === null){ plan.ambiguous.push(label); continue; }
+      s = (r.artist && byKey.get(k)) || null;
+      if (!s){
         if (byTitle.get(norm(r.title)) === null){ plan.ambiguous.push(label); continue; }
         s = byTitle.get(norm(r.title)) || null;
       }

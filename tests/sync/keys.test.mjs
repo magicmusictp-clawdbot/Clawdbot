@@ -72,3 +72,25 @@ test('tonalità in cui suona il brano (per la libreria e l\'elenco esportato)', 
 test('file sbagliato: errore chiaro', () => {
   assert.throws(() => planKeys(lib, { brani: [] }), /manca l'elenco/);
 });
+
+test('titoli scritti in modo diverso: accenti, apostrofi, punteggiatura, artista diverso (v57)', () => {
+  const lib2 = [
+    { id: 'b1', shareId: 'x1', title: 'BAMBOLEO', artist: 'GIPSY KINGS', key: 'Em', body: '[Em]x' },
+    { id: 'b2', shareId: 'x2', title: "CANT TAKE MY EYES OFF YOU", artist: 'Gloria Gaynor', key: 'E', body: '[E]x' },
+    { id: 'b3', shareId: 'x3', title: 'A MANO A MANO', artist: 'Rino Gaetano', key: 'C', body: '[C]x' },
+    { id: 'b4', shareId: 'x4', title: 'A MANO A MANO - FEMMINILE', artist: 'Rino Gaetano', key: 'C', body: '[C]x' },
+    { id: 'b5', shareId: 'x5', title: 'KOBRA', artist: 'Donatella Rettore', key: 'Am', body: '[Am]x' },
+    { id: 'b6', shareId: 'x6', title: 'QUANDO', artist: 'Pino Daniele', key: 'Em', body: '[Em]x' },
+    { id: 'b7', shareId: 'x7', title: 'QUANDO', artist: 'Altro', key: 'C', body: '[C]x' },
+  ];
+  const p = planKeys(lib2, { songs: [
+    { title: 'Bamboléo', artist: 'Gipsy Kings', playKey: 'F♯m' },
+    { title: "Can't Take My Eyes Off You", artist: 'Gloria Gaynor', playKey: 'B♭' },
+    { title: 'A mano a mano (femminile)', artist: 'Rino Gaetano', playKey: 'E' },
+    { title: 'Kobra', artist: 'Rettore', playKey: 'Cm' },
+    { title: 'Quando', artist: 'Pino Daniele', playKey: 'Em' },     // titolo doppio, ma l'artista decide
+    { title: 'Quando', artist: 'Sconosciuto', playKey: 'G' },       // titolo doppio e artista ignoto: saltato
+  ]});
+  assert.deepEqual(p.apply.map(a => [a.id, a.transpose]), [['b1', 2], ['b2', 6], ['b4', 4], ['b5', 3]]);
+  assert.deepEqual(p.same, ['QUANDO']); assert.equal(p.ambiguous.length, 1);
+});

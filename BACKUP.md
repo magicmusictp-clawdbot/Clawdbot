@@ -50,6 +50,7 @@ Per trovare il commit di una versione: `git log --oneline --grep="(v43)"`.
 
 | Versione | Data | Commit | Cosa cambia |
 |---|---|---|---|
+| v57 | 2026-12-30 | `PENDING57` | Elenchi di tonalità: titoli abbinati anche con accenti, apostrofi o artista diversi |
 | v56 | 2026-12-30 | `5e13127` | Il Tono cambiato in un repertorio/scaletta vale solo lì, sempre (senza spunta); «↦ anche nell'elenco» |
 | v55 | 2026-12-30 | `9b7b07d` | Tonalità proprie di un repertorio/scaletta (es. «mary & co»), con import/export delle tonalità |
 | v54 | 2026-12-30 | `567b392` | Importa BPM e tonalità: il Tono dei brani si imposta da un elenco di tonalità di esecuzione |
