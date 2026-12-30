@@ -90,6 +90,10 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
    (fragile e spesso vietato): si usa copia→incolla.
 
 ### Extra aggiunti in Fase 3
+- ✅ **Tonalità proprie di un repertorio/scaletta** (v55): con la spunta, il Tono dei brani aperti da
+  lì vale solo lì (es. un'altra cantante); l'elenco principale non cambia. Import/export delle
+  tonalità del repertorio. Sul cloud: campi `ownKeys`/`tones` del repertorio (scritti con
+  `mergeFields`, così un tono tolto sparisce davvero); le regole Firebase non cambiano.
 - ✅ **Tonalità di esecuzione da un elenco** (v54): Impostazioni → «Importa BPM e tonalità» legge un
   elenco (titolo, artista, tonalità in cui la suonate) e imposta il **Tono** dei brani, senza toccare
   il testo; la tonalità scritta, se manca, si deduce dagli accordi solo quando è netta. I casi dubbi

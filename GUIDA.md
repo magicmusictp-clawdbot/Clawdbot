@@ -105,6 +105,14 @@ della ricerca), senza trascinare la pagina sotto.
   Le scalette non hanno la casella (sono corte e lì conta l'ordine ▲▼).
 - **+ Brani** — tocca un brano per metterlo nel repertorio/scaletta: la pillola diventa
   **rossa** con «✓ aggiunto»; toccala di nuovo per toglierlo (torna grigia «+ aggiungi»).
+- **Tonalità proprie** (v55) — in fondo al repertorio/scaletta, la spunta **«Tonalità proprie»**
+  serve per chi canta in tonalità diverse (es. «mary & co»). Da attiva, aprendo un brano **da
+  lì** (pagina, FULLpage, scaletta) «Tono» cambia la tonalità **solo in quel repertorio**, e
+  *Reset* torna a quella dell'elenco principale, che non cambia mai. Nella lista le pillole
+  **rosse** sono le tonalità impostate lì. **«⬇︎ Importa tonalità»** le imposta tutte da un elenco
+  (stesso formato e stesse regole di «Importa BPM e tonalità»); **«⬆︎ Esporta elenco»** dà
+  l'elenco del repertorio con le tonalità attuali. Si sincronizzano a tutti come il repertorio.
+  Togliendo la spunta i toni restano salvati ma non si usano.
 - **Sincronizzazione automatica** (v53) — se sei editor (o admin) e online, ogni modifica a un
   repertorio o a una scaletta (crearla, aggiungere/togliere brani, ▲▼, rinominarla) parte da sola
   verso il cloud un paio di secondi dopo l'ultimo tocco: puoi aggiungere brani a raffica, parte un

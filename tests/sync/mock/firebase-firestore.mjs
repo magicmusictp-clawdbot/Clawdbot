@@ -31,7 +31,16 @@ export async function setDoc(ref, data, opts){
   if (globalThis.__fsEnforceTombstones && !asAdmin && prev && prev.deleted === true && /^(songs|setlists)\/[^/]+$/.test(ref.path)){
     const err = new Error('Missing or insufficient permissions.'); err.code = 'permission-denied'; throw err;
   }
-  store.set(ref.path, (opts && opts.merge && prev) ? { ...prev, ...d } : d);
+  // merge: Firestore unisce anche DENTRO le mappe; mergeFields: sostituisce interi i campi elencati.
+  const deep = (a, b) => { const o = { ...a };
+    for (const [k, v] of Object.entries(b)) o[k] = (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Timestamp)
+      && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) ? deep(a[k], v) : v;
+    return o; };
+  if (opts && Array.isArray(opts.mergeFields)){
+    const o = { ...(prev || {}) };
+    for (const f of opts.mergeFields) if (f in d) o[f] = d[f]; else delete o[f];
+    store.set(ref.path, o);
+  } else store.set(ref.path, (opts && opts.merge && prev) ? deep(prev, d) : d);
   // Gancio per i test: simula ciò che l'utente fa MENTRE la scrittura è in viaggio.
   if (globalThis.__fsAfterSet) await globalThis.__fsAfterSet(ref.path);
 }

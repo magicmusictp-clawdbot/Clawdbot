@@ -303,12 +303,31 @@ function songSigCloud(x){
   return hashStr(JSON.stringify([x.title||'', x.artist||'', x.key||'', (x.bpm ?? null),
     x.capo||0, x.transpose||0, normTags(x.tags), x.body||'', atts]));
 }
+/* Tonalità proprie di un repertorio (v55): ownKeys = attive; tones = { shareId brano: Tono }.
+   Entrano nella firma SOLO se usate: per tutti gli altri repertori la firma resta quella di
+   prima, così l'aggiornamento non fa ricaricare nulla e non crea falsi «cambiato in entrambi». */
+function cleanTones(t){
+  const out = {};
+  if (t && typeof t === 'object') for (const [k, v] of Object.entries(t)){
+    const n = Math.round(Number(v));
+    if (k && Number.isFinite(n)) out[k] = n;
+  }
+  return out;
+}
+function tonesSig(ownKeys, tones){
+  const arr = Object.entries(cleanTones(tones)).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  return (ownKeys || arr.length) ? [ownKeys ? 1 : 0, arr] : null;
+}
 function setlistSigLocal(sl, idToShare){
   const ids = (sl.songIds || []).map(id => idToShare.get(id) || id);
-  return hashStr(JSON.stringify([sl.name||'', sl.kind||'', ids]));
+  const sig = [sl.name||'', sl.kind||'', ids];
+  const t = tonesSig(!!sl.ownKeys, sl.tones); if (t) sig.push(...t);
+  return hashStr(JSON.stringify(sig));
 }
 function setlistSigCloud(x){
-  return hashStr(JSON.stringify([x.name||'', x.kind||'', (x.songIds || [])]));
+  const sig = [x.name||'', x.kind||'', (x.songIds || [])];
+  const t = tonesSig(!!x.ownKeys, x.tones); if (t) sig.push(...t);
+  return hashStr(JSON.stringify(sig));
 }
 function tsMillis(ts){ return (ts && typeof ts.toMillis === 'function') ? ts.toMillis() : 0; }
 
@@ -434,17 +453,20 @@ async function pullAll(prog){
         if (r.action === 'cloud'){
           ex.name = x.name || ex.name; ex.songIds = incoming;
           if (kind) ex.kind = kind;
+          ex.ownKeys = !!x.ownKeys; ex.tones = cleanTones(x.tones);
         }
         ex.syncSig = cloudSig;                 // allineata al cloud
       } else if (r.action === 'union'){
         ex.songIds = r.songIds;                // cambiata in entrambi: il push carica l'unione
         if (kind) ex.kind = kind;
+        ex.ownKeys = !!(ex.ownKeys || x.ownKeys);                    // toni: valgono quelli di qui
+        ex.tones = { ...cleanTones(x.tones), ...cleanTones(ex.tones) };
       }
       // 'keep': modificata solo qui (o scaletta cambiata in entrambi): la carica il push.
       await db.putSetlist(ex);
     } else {
       await db.putSetlist({ shareId: sid, name: x.name || 'Repertorio', songIds: incoming,
-        kind: kind || undefined, syncSig: setlistSigCloud(x) });
+        kind: kind || undefined, ownKeys: !!x.ownKeys, tones: cleanTones(x.tones), syncSig: setlistSigCloud(x) });
     }
   }
   if (delChanged) await db.setPref('deletedSetlists', [...delSet]);
@@ -589,8 +611,11 @@ async function pushAllInner(onProgress, prog){
         name: sl.name || '',
         kind: sl.kind || '',
         songIds: (sl.songIds || []).map(id => idToShare.get(id) || id),  // id locale -> shareId
+        ownKeys: !!sl.ownKeys, tones: cleanTones(sl.tones),             // tonalità proprie (v55)
         deleted: false, updatedAt: fs.serverTimestamp()
-      }, { merge: true });
+        // mergeFields e non merge: con merge Firestore UNISCE le mappe, e un tono tolto qui
+        // resterebbe sul cloud. Così ogni campo elencato si sostituisce intero, gli altri restano.
+      }, { mergeFields: ['name', 'kind', 'songIds', 'ownKeys', 'tones', 'deleted', 'updatedAt'] });
     } catch(e){
       if (await deniedByTombstone(fs, r, e)){
         delSet.add(sl.shareId); delChanged = true;
@@ -715,8 +740,13 @@ export async function restoreLibraryFromBackup(data){
     const l = bs.shareId && sls.find(x => x.shareId === bs.shareId);
     if (!l) continue;
     const ids = (bs.songIds || []).map(id => localIdOf.get(backupIdToShare.get(id) || id)).filter(Boolean);
-    if (JSON.stringify(ids) !== JSON.stringify(l.songIds || []) || (bs.name || '') !== (l.name || '')){
-      l.songIds = ids; if (bs.name) l.name = bs.name; await db.putSetlist(l); r.setlists++;
+    // Tonalità proprie (v55): come nel backup (solo se il backup le ha).
+    const hasT = 'ownKeys' in bs || 'tones' in bs;
+    const tChanged = hasT && (!!bs.ownKeys !== !!l.ownKeys || JSON.stringify(cleanTones(bs.tones)) !== JSON.stringify(cleanTones(l.tones)));
+    if (JSON.stringify(ids) !== JSON.stringify(l.songIds || []) || (bs.name || '') !== (l.name || '') || tChanged){
+      l.songIds = ids; if (bs.name) l.name = bs.name;
+      if (hasT){ l.ownKeys = !!bs.ownKeys; l.tones = cleanTones(bs.tones); }
+      await db.putSetlist(l); r.setlists++;
     }
   }
   await pushAll();

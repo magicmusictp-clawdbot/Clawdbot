@@ -159,9 +159,15 @@ export async function mergeBundle(data){
     if (existing){
       const set = new Set([...(existing.songIds||[]), ...items]);
       existing.songIds = [...set];
+      // Tonalità proprie (v55): si aggiungono quelle del file, senza toccare quelle già qui.
+      if (sl.ownKeys) existing.ownKeys = true;
+      if (sl.tones && typeof sl.tones === 'object') existing.tones = { ...sl.tones, ...(existing.tones || {}) };
       await putSetlist(existing);
     } else {
-      await putSetlist({ name: sl.name || 'Scaletta', songIds: items });
+      const fresh = { name: sl.name || 'Scaletta', songIds: items };
+      if (sl.ownKeys) fresh.ownKeys = true;
+      if (sl.tones && typeof sl.tones === 'object') fresh.tones = { ...sl.tones };
+      await putSetlist(fresh);
     }
     r.setlists++;
   }

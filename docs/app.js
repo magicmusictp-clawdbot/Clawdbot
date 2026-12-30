@@ -13,7 +13,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v54';
+const APP_VERSION = 'v55';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -364,11 +364,27 @@ function allTags(){
   return [...set].sort((a,b) => a.localeCompare(b,'it',{sensitivity:'base'}));
 }
 
+/* v55: tonalità proprie di un repertorio/scaletta. Se attive (sl.ownKeys), il brano aperto da
+   lì usa il Tono di quel repertorio (sl.tones[shareId del brano]); se per quel brano non è
+   ancora impostato, vale il Tono normale. L'elenco principale non cambia. */
+function ownKeysList(slId){
+  const sl = slId ? state.setlists.find(x => x.id === slId) : null;
+  return sl && sl.ownKeys ? sl : null;
+}
+function listTone(song, sl){
+  const t = (sl && sl.tones && song && song.shareId) ? sl.tones[song.shareId] : undefined;
+  return (t === undefined || t === null) ? null : (Number(t) || 0);
+}
+function effTranspose(song, slId){
+  const t = listTone(song, ownKeysList(slId));
+  return t === null ? (song.transpose || 0) : t;
+}
+
 /* --------------------- rendering foglio accordi --------------------- */
-function renderSheet(song){
+function renderSheet(song, slId){
   const parsed = parseSong(song.body || '');
   const meta = parsed.meta;
-  const transpose = song.transpose || 0;
+  const transpose = effTranspose(song, slId);
   const capo = song.capo || 0;
   const total = transpose - capo;
   const recordKey = song.key || meta.key || '';
@@ -710,7 +726,8 @@ function conflictHtml(song){
 function renderSong(){
   const song = state.currentSong;
   if (!song){ state.view='library'; return render(); }
-  const t = song.transpose || 0;
+  const ownSl = ownKeysList(state.songFrom);          // aperto da un repertorio con tonalità proprie
+  const t = effTranspose(song, state.songFrom);
   // Una vista alla volta (testo & accordi, oppure uno spartito), scelta con le linguette.
   // Si disegna solo la vista aperta: un PDF si carica quando apri la sua linguetta.
   const views = songViews(song);
@@ -731,11 +748,11 @@ function renderSong(){
   const bar = (tabs || (bandInBar && bandHtml)) ? `<div class="viewbar">${tabs}${bandInBar ? bandHtml : ''}</div>` : '';
   const paneHtml = v => {
     if (v.kind !== 'chordpro') return mediaHtml(v.media);
-    const { html, targetKey } = renderSheet(song);
+    const { html, targetKey } = renderSheet(song, state.songFrom);
     return `
      <div class="controls">
        <span class="seclabel">txt &amp; chrds</span>
-       <div class="ctl"><span class="lbl">Tono</span>
+       <div class="ctl"><span class="lbl">Tono${ownSl ? ` <span class="ownkey" title="Vale solo in questo repertorio">· ${esc(ownSl.name)}</span>` : ''}</span>
          <button class="btn sq small" data-tr="-1">–</button>
          <span class="val keytag">${targetKey || (t>0?'+'+t:t)}</span>
          <button class="btn sq small" data-tr="1">+</button>
@@ -820,6 +837,10 @@ function renderSong(){
       tm.onclick = () => adjust('transpose', -1);
       pane.querySelector('[data-tr="1"]').onclick = () => adjust('transpose', 1);
       pane.querySelector('[data-reset]').onclick = async () => {
+        if (ownSl){   // nel repertorio con tonalità proprie: torna al Tono dell'elenco principale
+          await editSetlist(ownSl.id, x => { x.tones = { ...(x.tones || {}) }; delete x.tones[song.shareId]; });
+          await refreshData(); render(); return;
+        }
         song.transpose = 0; await db.putSong(song); render();
         try { sync.pushSongNow(song); } catch(e){}
       };
@@ -848,6 +869,13 @@ function renderSong(){
 }
 async function adjust(field, delta){
   const song = state.currentSong;
+  const ownSl = field === 'transpose' ? ownKeysList(state.songFrom) : null;
+  if (ownSl && song.shareId){          // v55: cambia il Tono SOLO in questo repertorio
+    const now = effTranspose(song, ownSl.id) + delta;
+    await editSetlist(ownSl.id, x => { x.tones = { ...(x.tones || {}), [song.shareId]: now }; });
+    await refreshData(); render();
+    return;
+  }
   song[field] = (song[field] || 0) + delta;
   if (field === 'capo') song.capo = Math.max(0, Math.min(11, song.capo));
   await db.putSong(song);
@@ -1240,6 +1268,7 @@ function renderSetlist(){
   const isScaletta = sl.kind === 'scaletta';
   const backTo = isScaletta ? 'scalettas' : 'setlists';
   const kindWord = isScaletta ? 'scaletta' : 'repertorio';
+  const thisWord = isScaletta ? 'questa scaletta' : 'questo repertorio';
   // Repertorio: ordine alfabetico, nessun riordino (come la lista brani normale, con i tag).
   // Scaletta: ordine di esecuzione (songIds) con riordino ▲▼.
   let songs = (sl.songIds||[]).map(id => state.songs.find(s => s.id === id)).filter(Boolean);
@@ -1252,11 +1281,13 @@ function renderSetlist(){
     const tags = (s.tags && s.tags.length) ? ' · ' + s.tags.map(esc).join(', ') : '';
     const sub = esc(s.artist||'—') + tags;
     const idx = isScaletta ? (sl.songIds.indexOf(s.id)) : i;
+    const kp = sl.ownKeys ? soundingKey({ ...s, transpose: effTranspose(s, sl.id) }) : '';
     return `
     <div class="card">
       ${isScaletta ? `<span class="posbadge">${i+1}</span>` : ''}
       <div class="grow" data-open="${esc(s.id)}" style="cursor:pointer"><div class="title">${esc(s.title||'Senza titolo')}</div>
       <div class="sub">${sub}</div></div>
+      ${kp ? `<span class="pill${listTone(s, sl) !== null ? ' ownkey' : ''}">${esc(kp)}</span>` : ''}
       ${isScaletta ? `<button class="btn ghost sq small" data-up="${idx}">▲</button>
       <button class="btn ghost sq small" data-down="${idx}">▼</button>` : ''}
       <button class="btn ghost sq small danger" data-rm="${esc(s.id)}">✕</button>
@@ -1276,6 +1307,14 @@ function renderSetlist(){
        ${canSearch ? searchBoxHtml('inslq', state.inSlQuery, 'Cerca in questo repertorio… (1 lettera = iniziale)') : ''}
        <div class="list" id="sl-list">${rowsHtml(shownSongs())}</div>
        <div class="sep"></div>
+       <label class="ownkeys-row"><input type="checkbox" id="ownkeys" ${sl.ownKeys ? 'checked' : ''}>
+         <span><b>Tonalità proprie</b> di ${thisWord}</span></label>
+       <p class="hint" style="margin:4px 2px 8px">${sl.ownKeys
+         ? `Aprendo un brano da qui, «Tono» cambia la tonalità <b>solo in ${thisWord}</b>; Reset torna a quella dell'elenco principale. Le pillole rosse sono le tonalità impostate qui.`
+         : `Attivalo per ${isScaletta ? 'una scaletta' : 'un repertorio'} con tonalità diverse (es. un'altra voce): il Tono dei brani aperti da qui varrà solo qui, l'elenco principale resta com'è.`}</p>
+       ${sl.ownKeys && songs.length ? `<div class="row" style="margin-bottom:8px">
+         <button class="btn small" data-slkeysexp="1">⬆︎ Esporta elenco</button>
+         <button class="btn small" data-slkeysimp="1">⬇︎ Importa tonalità</button></div>` : ''}
        <div class="row"><button class="btn ghost danger small" data-delsl="1">Elimina ${kindWord}</button>
        <button class="btn ghost small" data-rensl="1">Rinomina</button>
        <button class="btn ghost small" data-sharesl="1" ${songs.length?'':'disabled'}>⤴ Condividi</button></div>
@@ -1312,6 +1351,19 @@ function renderSetlist(){
     if (shared){ try { await sync.deleteSetlistShared(sl.shareId, sl.name); } catch(e){ alert('Eliminato in locale, ma non sul cloud: ' + (e.message||e.code)); } }
     await refreshData(); state.view=backTo; render();
   };
+  document.getElementById('ownkeys').onchange = async e => {
+    const on = e.target.checked;
+    await editSetlist(sl.id, x => { x.ownKeys = on; if (!x.tones) x.tones = {}; });
+    await refreshData(); render();
+  };
+  const ske = $app.querySelector('[data-slkeysexp]');
+  if (ske) ske.onclick = () => {
+    downloadJson(songListExport(songs.map(s => ({ ...s, transpose: effTranspose(s, sl.id) }))),
+      `offsong-elenco-${safeName(sl.name)}-${new Date().toISOString().slice(0,10)}.json`);
+    toast('Elenco ' + (isScaletta ? 'della scaletta' : 'del repertorio') + ' esportato');
+  };
+  const ski = $app.querySelector('[data-slkeysimp]');
+  if (ski) ski.onclick = () => importSetlistKeys(sl, songs);
   $app.querySelector('[data-rensl]').onclick = async () => {
     const n = prompt('Nuovo nome:', sl.name); if (!n) return;
     await editSetlist(sl.id, x => { x.name = n; });
@@ -1385,7 +1437,7 @@ function scalettaBlockFor(song, pos, total, viewKey){
   const nv = nextView(song, view.key);
   let inner = '<div class="empty">—</div>', targetKey = '';
   if (view && view.kind === 'chordpro'){
-    const r = renderSheet(song); inner = `<div class="sheet">${r.html}</div>`; targetKey = r.targetKey;
+    const r = renderSheet(song, state.perform && state.perform.fromSetlist); inner = `<div class="sheet">${r.html}</div>`; targetKey = r.targetKey;
   } else if (view){
     inner = mediaHtml(view.media);
   }
@@ -1461,7 +1513,7 @@ function buildPerform(){
   const nv = nextView(song, view.key);
   let content, targetKey = '';
   if (view.kind === 'chordpro'){
-    const r = renderSheet(song); content = `<div class="sheet">${r.html}</div>`; targetKey = r.targetKey;
+    const r = renderSheet(song, p.fromSetlist); content = `<div class="sheet">${r.html}</div>`; targetKey = r.targetKey;
   } else {
     content = mediaHtml(view.media);
   }
@@ -1824,6 +1876,44 @@ function downloadJson(obj, name){
 async function doExportList(){
   downloadJson(songListExport(await db.allSongs()), `offsong-elenco-brani-${new Date().toISOString().slice(0,10)}.json`);
   toast('Elenco brani esportato');
+}
+// v55: tonalità di esecuzione di UN repertorio/scaletta con tonalità proprie, da un elenco
+// (stesso formato e stesse regole di «Importa BPM e tonalità», ma scrive i toni del repertorio).
+function importSetlistKeys(sl, songs){
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    const file = inp.files[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const kp = planKeys(songs.map(s => ({ ...s, transpose: effTranspose(s, sl.id) })), data);
+      const lines = [`TONALITÀ di «${sl.name}» (solo qui; l'elenco principale non cambia)`,
+        `  da impostare: ${nBrani(kp.apply.filter(a => a.transpose !== null).length)}`,
+        `  già nella tonalità giusta: ${kp.same.length}`];
+      if (kp.uncertain.length) lines.push(`  tonalità scritta incerta, SALTATI (${kp.uncertain.length}):`, fewTitles(kp.uncertain));
+      if (kp.mode.length) lines.push(`  maggiore/minore diversi, SALTATI (${kp.mode.length}):`, fewTitles(kp.mode));
+      if (kp.noChords.length) lines.push(`  solo spartito con altra tonalità, SALTATI (${kp.noChords.length}):`, fewTitles(kp.noChords));
+      if (kp.invalid.length) lines.push(`  tonalità non riconosciute (${kp.invalid.length}):`, fewTitles(kp.invalid));
+      if (kp.notFound.length) lines.push('', `Non sono in questo repertorio (${kp.notFound.length}):`, fewTitles(kp.notFound));
+      if (kp.ambiguous.length) lines.push('', `Titoli doppi, SALTATI (${kp.ambiguous.length}):`, fewTitles(kp.ambiguous));
+      if (!kp.apply.length){ alert(lines.join('\n') + '\n\nNiente da cambiare.'); return; }
+      if (!confirm(lines.join('\n') + '\n\nApplicare?')) return;
+      const byId = new Map(songs.map(s => [s.id, s]));
+      await editSetlist(sl.id, x => {
+        x.tones = { ...(x.tones || {}) };
+        for (const a of kp.apply){ const s = byId.get(a.id); if (s && s.shareId && a.transpose !== null) x.tones[s.shareId] = a.transpose; }
+      });
+      for (const a of kp.apply){        // tonalità scritta dedotta: è un fatto del brano, vale ovunque
+        if (!a.setKey) continue;
+        const s = await db.getSong(a.id);
+        if (s && !s.key){ s.key = a.setKey; await db.putSong(s); }
+      }
+      await refreshData(); render();
+      toast(`Tonalità di «${sl.name}» aggiornate`);
+      maybeSync();
+    } catch(e){ alert('File non valido: ' + e.message); }
+  };
+  inp.click();
 }
 // Importa BPM e tonalità (v54): mostra prima il riepilogo, poi riempie solo i BPM mancanti e
 // imposta il Tono dei brani per la tonalità di esecuzione dell'elenco (keys.js).

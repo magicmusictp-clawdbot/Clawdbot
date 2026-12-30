@@ -252,3 +252,52 @@ test('15. repertorio modificato mentre il sync lo sta caricando: la modifica non
   const b = (await B.db.allSetlists()).find(s => s.shareId === 'rp15');
   assert.equal(b.songIds.length, 2, 'arriva anche all\'altro dispositivo');
 });
+
+test('16. tonalità proprie di un repertorio: viaggiano tra i dispositivi, anche quando si tolgono (v55)', async () => {
+  const x = await newSong(A, 's16a', { key: 'G' }), y = await newSong(A, 's16b', { key: 'C' });
+  const sl = await A.db.putSetlist({ id: A.db.uid(), shareId: 'rp16', name: 'MARY & CO', songIds: [x.id, y.id] });
+  await syncDev(A); await syncDev(B);
+  const sig0 = (await A.db.getSetlist(sl.id)).syncSig;
+  await syncDev(A);
+  assert.equal((await A.db.getSetlist(sl.id)).syncSig, sig0, 'un repertorio senza toni non si ricarica');
+  assert.equal(store().get('setlists/rp16').ownKeys, false);
+  // A attiva le tonalità proprie e imposta due toni
+  const a1 = await A.db.getSetlist(sl.id); a1.ownKeys = true; a1.tones = { s16a: -3, s16b: 2 }; await A.db.putSetlist(a1);
+  await syncDev(A); await syncDev(B);
+  let b = (await B.db.allSetlists()).find(s => s.shareId === 'rp16');
+  assert.equal(b.ownKeys, true); assert.deepEqual(b.tones, { s16a: -3, s16b: 2 });
+  // B toglie un tono e ne cambia un altro: A deve vedere esattamente questo (niente unione delle mappe)
+  b.tones = { s16a: 1 }; await B.db.putSetlist(b);
+  await syncDev(B); await syncDev(A);
+  assert.deepEqual(store().get('setlists/rp16').tones, { s16a: 1 });
+  assert.deepEqual((await A.db.getSetlist(sl.id)).tones, { s16a: 1 });
+  // il Tono dei brani nell'elenco principale non è stato toccato
+  assert.equal((await bySid(A, 's16a')).transpose, 0); assert.equal((await bySid(B, 's16a')).transpose, 0);
+});
+
+test('17. backup: le tonalità proprie del repertorio si ripristinano per tutti e con «Importa backup» (v55)', async () => {
+  const { ADMIN_EMAIL } = await import('../../docs/firebase-config.js');
+  const sl = (await A.db.allSetlists()).find(s => s.shareId === 'rp16');
+  sl.ownKeys = true; sl.tones = { s16a: -3, s16b: 2 }; await A.db.putSetlist(sl);
+  await syncDev(A);
+  const backup = await A.db.exportAll();
+  const cur = await A.db.getSetlist(sl.id); cur.tones = {}; await A.db.putSetlist(cur);
+  await syncDev(A);
+  assert.deepEqual(store().get('setlists/rp16').tones, {});
+  globalThis.__fsUser = { uid: 'u-admin', email: ADMIN_EMAIL, admin: true };
+  try {
+    await A.sync.enableSync();
+    for (let i = 0; i < 50 && (A.sync.syncState().role !== 'editor' || A.sync.syncState().syncing); i++) await new Promise(r => setTimeout(r, 10));
+    await A.sync.restoreLibraryFromBackup(backup);
+    assert.deepEqual(store().get('setlists/rp16').tones, { s16a: -3, s16b: 2 });
+  } finally { globalThis.__fsUser = null; }
+  // «Importa backup» (importAll) e «Unisci file» (mergeBundle) su un iPad nuovo: tonalità comprese
+  const D = await device('D');
+  await D.db.importAll(backup, { replace: true });
+  let d = (await D.db.allSetlists()).find(s => s.name === 'MARY & CO');
+  assert.equal(d.ownKeys, true); assert.deepEqual(d.tones, { s16a: -3, s16b: 2 });
+  const E = await device('E');
+  await E.db.mergeBundle(backup);
+  d = (await E.db.allSetlists()).find(s => s.name === 'MARY & CO');
+  assert.equal(d.ownKeys, true); assert.deepEqual(d.tones, { s16a: -3, s16b: 2 });
+});
