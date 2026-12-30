@@ -7,12 +7,13 @@ import qrcode from './vendor/qrcode.js';
 import * as sync from './sync.js';
 import { ENV, ENV_OFF_MESSAGE } from './firebase-config.js';
 import { songListExport, planBpm } from './bpm.js';
+import { planKeys, soundingKey } from './keys.js';
 
 const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v53';
+const APP_VERSION = 'v54';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -516,7 +517,9 @@ function librarySongs(){
 function songCardHtml(s){
   const badges = [];
   if ((s.media||[]).some(m => m.kind==='pdf' || m.kind==='image')) badges.push('<span class="pill">📄 spartito</span>');
-  if (s.key) badges.push(`<span class="pill">${esc(s.key)}</span>`);
+  // Tonalità in cui SUONA il brano (scritta + Tono), v54; senza Tono resta quella scritta.
+  const kShow = (s.transpose ? soundingKey(s) : '') || s.key;
+  if (kShow) badges.push(`<span class="pill">${esc(kShow)}</span>`);
   if (s.conflict) badges.unshift('<span class="pill pill-warn" title="Modificato sia qui sia sul cloud">⚠️ conflitto</span>');
   return `<div class="card" data-open="${esc(s.id)}">
       <div class="grow"><div class="title">${esc(s.title||'Senza titolo')}</div>
@@ -1755,13 +1758,14 @@ function renderSettings(){
        <button class="btn" id="imp">⬇︎ Importa backup</button>
      </div>
      <div class="sep"></div>
-     <h2 style="font-size:17px">BPM della libreria</h2>
+     <h2 style="font-size:17px">BPM e tonalità della libreria</h2>
      <p class="hint">Brani senza BPM: <b>${state.songs.filter(s => !(Number(s.bpm) > 0)).length}</b> su ${state.songs.length}.
        «Esporta elenco» crea un file leggero (titolo, artista, tonalità, BPM: niente testi né spartiti).
-       «Importa BPM» riempie <b>solo i BPM mancanti</b>: non cambia quelli già inseriti e non crea brani.</p>
+       «Importa» riempie <b>solo i BPM mancanti</b> e imposta il <b>Tono</b> dei brani per la
+       <b>tonalità in cui li suonate</b> (il testo non cambia). Prima di cambiare qualcosa mostra il riepilogo; non crea brani.</p>
      <div class="row">
        <button class="btn" id="bpmexp">⬆︎ Esporta elenco brani</button>
-       <button class="btn" id="bpmimp">⬇︎ Importa BPM</button>
+       <button class="btn" id="bpmimp">⬇︎ Importa BPM e tonalità</button>
      </div>
      <div class="sep"></div>
      <h2 style="font-size:17px">Usare offline</h2>
@@ -1821,31 +1825,61 @@ async function doExportList(){
   downloadJson(songListExport(await db.allSongs()), `offsong-elenco-brani-${new Date().toISOString().slice(0,10)}.json`);
   toast('Elenco brani esportato');
 }
-// Importa BPM: mostra prima il riepilogo, poi riempie solo i BPM mancanti.
+// Importa BPM e tonalità (v54): mostra prima il riepilogo, poi riempie solo i BPM mancanti e
+// imposta il Tono dei brani per la tonalità di esecuzione dell'elenco (keys.js).
+const nBrani = n => n + (n === 1 ? ' brano' : ' brani');
+const fewTitles = (arr, n = 8) => arr.slice(0, n).map(x => '  • ' + x).join('\n') + (arr.length > n ? `\n  … e altri ${arr.length - n}` : '');
 function setupBpmImport(){
   const inp = document.getElementById('bpmFile');
   inp.onchange = async () => {
     const file = inp.files[0]; if (!file) return;
     try {
-      const plan = planBpm(await db.allSongs(), JSON.parse(await file.text()));
-      const far = plan.kept.filter(k => Math.abs(k.current - k.proposed) > 5);
-      const lines = [
-        `BPM da assegnare: ${plan.apply.length} brani.`,
-        `Già con BPM (non toccati): ${plan.kept.length}` + (far.length ? `, di cui ${far.length} diversi di oltre 5 BPM dal riferimento.` : '.'),
-        plan.notFound.length ? `Non trovati in libreria: ${plan.notFound.length}.` : '',
-        plan.ambiguous.length ? `Titoli doppi (saltati): ${plan.ambiguous.length}.` : '',
-        plan.invalid.length ? `Valori non validi (saltati): ${plan.invalid.length}.` : '',
-      ].filter(Boolean);
-      if (!plan.apply.length){ alert(lines.join('\n') + '\n\nNessun BPM da aggiungere.'); inp.value = ''; return; }
-      if (!confirm(lines.join('\n') + '\n\nAssegnare i BPM mancanti?')){ inp.value = ''; return; }
+      const data = JSON.parse(await file.text());
+      const songs = await db.allSongs();
+      const rows = (data && Array.isArray(data.songs)) ? data.songs : [];
+      const withBpm = rows.some(r => r && r.bpm !== undefined && r.bpm !== null && r.bpm !== '');
+      const withKeys = rows.some(r => r && r.playKey);
+      const plan = (withBpm || !withKeys) ? planBpm(songs, data) : { apply: [], kept: [], notFound: [], invalid: [], ambiguous: [] };
+      const kp = withKeys ? planKeys(songs, data) : null;
+      const lines = [];
+      if (withBpm){
+        const far = plan.kept.filter(k => Math.abs(k.current - k.proposed) > 5);
+        lines.push('BPM', `  da assegnare: ${nBrani(plan.apply.length)}`,
+          `  già con BPM (non toccati): ${plan.kept.length}` + (far.length ? `, di cui ${far.length} diversi di oltre 5 BPM` : ''));
+        if (plan.invalid.length) lines.push(`  valori non validi (saltati): ${plan.invalid.length}`);
+      }
+      if (kp){
+        const ded = kp.apply.filter(a => a.detected).length;
+        if (lines.length) lines.push('');
+        lines.push('TONALITÀ (si imposta il Tono, il testo non cambia)',
+          `  da impostare: ${nBrani(kp.apply.length)}` + (ded ? ` (per ${ded} la tonalità scritta è dedotta dagli accordi)` : ''),
+          `  già nella tonalità giusta: ${kp.same.length}`);
+        if (kp.uncertain.length) lines.push(`  tonalità scritta incerta, SALTATI (${kp.uncertain.length}):`, fewTitles(kp.uncertain));
+        if (kp.mode.length) lines.push(`  maggiore/minore diversi, SALTATI (${kp.mode.length}):`, fewTitles(kp.mode));
+        if (kp.noChords.length) lines.push(`  solo spartito con altra tonalità, SALTATI (${kp.noChords.length}):`, fewTitles(kp.noChords));
+        if (kp.invalid.length) lines.push(`  tonalità non riconosciute (${kp.invalid.length}):`, fewTitles(kp.invalid));
+      }
+      const notFound = [...new Set([...plan.notFound, ...(kp ? kp.notFound : [])])];
+      const ambiguous = [...new Set([...plan.ambiguous, ...(kp ? kp.ambiguous : [])])];
+      if (notFound.length) lines.push('', `Non trovati in libreria (${notFound.length}):`, fewTitles(notFound));
+      if (ambiguous.length) lines.push('', `Titoli doppi, SALTATI (${ambiguous.length}):`, fewTitles(ambiguous));
+      const todo = plan.apply.length + (kp ? kp.apply.length : 0);
+      if (!todo){ alert(lines.join('\n') + '\n\nNiente da cambiare.'); inp.value = ''; return; }
+      if (!confirm(lines.join('\n') + '\n\nApplicare?')){ inp.value = ''; return; }
       for (const a of plan.apply){
         const s = await db.getSong(a.id);
         if (s && !(Number(s.bpm) > 0)){ s.bpm = a.bpm; await db.putSong(s); }
       }
+      for (const a of (kp ? kp.apply : [])){
+        const s = await db.getSong(a.id);
+        if (!s) continue;
+        if (a.transpose !== null) s.transpose = a.transpose;
+        if (a.setKey && !s.key) s.key = a.setKey;
+        await db.putSong(s);
+      }
       await refreshData(); render();
-      toast(`BPM assegnati a ${plan.apply.length} brani`);
-      const st = sync.syncState();
-      if (st.enabled && st.online && st.role === 'editor') sync.syncNow();   // li ricevono tutti
+      toast([plan.apply.length ? `BPM: ${plan.apply.length}` : '', kp && kp.apply.length ? `Tonalità: ${kp.apply.length}` : ''].filter(Boolean).join(' · ') + ' — aggiornato');
+      maybeSync();   // li ricevono tutti
     } catch(e){ alert('File non valido: ' + e.message); }
     inp.value = '';
   };

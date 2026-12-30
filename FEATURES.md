@@ -90,6 +90,10 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
    (fragile e spesso vietato): si usa copia→incolla.
 
 ### Extra aggiunti in Fase 3
+- ✅ **Tonalità di esecuzione da un elenco** (v54): Impostazioni → «Importa BPM e tonalità» legge un
+  elenco (titolo, artista, tonalità in cui la suonate) e imposta il **Tono** dei brani, senza toccare
+  il testo; la tonalità scritta, se manca, si deduce dagli accordi solo quando è netta. I casi dubbi
+  si saltano e compaiono nel riepilogo. In libreria la pillola mostra la tonalità in cui il brano suona.
 - ✅ **Repertori e scalette si sincronizzano da soli** (v53) dopo ogni modifica (crea, aggiungi,
   togli, ▲▼, rinomina), con un solo sync a fine raffica; nel «+ Brani» la pillola «✓ aggiunto» è rossa.
   Una modifica fatta mentre il sync carica il repertorio non va più persa (test 15 della suite sync).

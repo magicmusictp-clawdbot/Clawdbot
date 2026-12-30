@@ -72,6 +72,13 @@ della ricerca), senza trascinare la pagina sotto.
 - **Pulsazione del tempo:** all'apertura un tondino batte il **BPM** per ~15s (parte a tempo
   anche un sostituto). Campo BPM per brano; tocca per ripetere.
 - **Pinch-to-zoom** a due dita per la dimensione del testo (anche gesto nativo iOS).
+- **Tonalità da un elenco** (v54): Impostazioni → **«⬇︎ Importa BPM e tonalità»** con un file
+  elenco (titolo, artista, `playKey` = tonalità in cui la suonate; anche `Lam`, `Sib`, `Fa#m`).
+  L'app imposta il **Tono** di ogni brano (tonalità di esecuzione − tonalità scritta), il testo
+  non cambia e il Tono si sincronizza a tutti. Se la tonalità scritta manca la deduce dagli
+  accordi, ma solo se è netta; i casi dubbi (incerta, maggiore/minore diversi, titoli doppi,
+  non trovati) **si saltano** e sono elencati nel riepilogo, che compare **prima** di applicare.
+  In libreria la pillola della tonalità mostra quella in cui il brano **suona**.
 
 ## 5. Importare un brano
 - **Da OnSong (ChordPro):** riconosce sezioni (Intro/Verse/Chorus…), artista da `{subtitle}`,

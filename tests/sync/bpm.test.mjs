@@ -13,7 +13,7 @@ const lib = [
 test('l\'elenco esportato è leggero: niente testi né spartiti', () => {
   const out = songListExport(lib, new Date('2026-01-01'));
   assert.equal(out.kind, 'song-list');
-  assert.deepEqual(Object.keys(out.songs[0]).sort(), ['artist', 'bpm', 'key', 'shareId', 'title']);
+  assert.deepEqual(Object.keys(out.songs[0]).sort(), ['artist', 'bpm', 'key', 'playKey', 'shareId', 'title']);
   assert.equal(out.songs[1].bpm, null);
   assert.ok(!JSON.stringify(out).includes('testo lungo') && !JSON.stringify(out).includes('data:x'));
 });
