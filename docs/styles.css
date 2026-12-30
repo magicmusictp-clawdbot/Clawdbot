@@ -428,8 +428,6 @@ textarea.input{ min-height:46vh; resize:vertical; font-family:ui-monospace,SFMon
 .pill.pick{ font-size:13px; padding:5px 11px; }
 .pill.pick.added{ background:#e4121f; color:#fff; border-color:#e4121f; }
 /* v55: tonalità proprie del repertorio */
-.ownkeys-row{ display:flex; gap:10px; align-items:center; min-height:44px; cursor:pointer; font-size:16px; }
-.ownkeys-row input{ width:24px; height:24px; accent-color:#e4121f; margin:0; }
 .pill.ownkey{ background:#e4121f; color:#fff; border-color:#e4121f; }
 .lbl .ownkey{ color:#e4121f; font-weight:700; }
 

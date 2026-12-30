@@ -13,7 +13,7 @@ const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v55';
+const APP_VERSION = 'v56';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -364,12 +364,12 @@ function allTags(){
   return [...set].sort((a,b) => a.localeCompare(b,'it',{sensitivity:'base'}));
 }
 
-/* v55: tonalità proprie di un repertorio/scaletta. Se attive (sl.ownKeys), il brano aperto da
+/* v55/v56: tonalità proprie di un repertorio/scaletta (dalla v56 SEMPRE, senza spunta). Il brano aperto da
    lì usa il Tono di quel repertorio (sl.tones[shareId del brano]); se per quel brano non è
    ancora impostato, vale il Tono normale. L'elenco principale non cambia. */
 function ownKeysList(slId){
   const sl = slId ? state.setlists.find(x => x.id === slId) : null;
-  return sl && sl.ownKeys ? sl : null;
+  return sl || null;
 }
 function listTone(song, sl){
   const t = (sl && sl.tones && song && song.shareId) ? sl.tones[song.shareId] : undefined;
@@ -726,7 +726,9 @@ function conflictHtml(song){
 function renderSong(){
   const song = state.currentSong;
   if (!song){ state.view='library'; return render(); }
-  const ownSl = ownKeysList(state.songFrom);          // aperto da un repertorio con tonalità proprie
+  const ownSl = ownKeysList(state.songFrom);          // aperto da un repertorio/scaletta: Tono solo lì
+  const slTone = ownSl ? listTone(song, ownSl) : null;
+  const canCopyTone = slTone !== null && slTone !== (song.transpose || 0);
   const t = effTranspose(song, state.songFrom);
   // Una vista alla volta (testo & accordi, oppure uno spartito), scelta con le linguette.
   // Si disegna solo la vista aperta: un PDF si carica quando apri la sua linguetta.
@@ -758,6 +760,7 @@ function renderSong(){
          <button class="btn sq small" data-tr="1">+</button>
        </div>
        <button class="btn small" data-reset="1">Reset</button>
+       ${canCopyTone ? `<button class="btn small ghost" data-tone2main="1" title="Porta questa tonalità anche nell'elenco principale">↦ anche nell'elenco</button>` : ''}
        ${bandInBar ? '' : bandHtml}
      </div>
      <div class="sheet">${html}</div>`;
@@ -836,8 +839,15 @@ function renderSong(){
     if (tm){
       tm.onclick = () => adjust('transpose', -1);
       pane.querySelector('[data-tr="1"]').onclick = () => adjust('transpose', 1);
+      const t2m = pane.querySelector('[data-tone2main]');
+      if (t2m) t2m.onclick = async () => {   // v56: a richiesta, la tonalità del repertorio va anche nell'elenco
+        if (!confirm(`Usare questa tonalità anche nell'elenco principale (e negli altri repertori che non ne hanno una loro)?`)) return;
+        song.transpose = slTone; await db.putSong(song); render();
+        try { sync.pushSongNow(song); } catch(e){}
+        toast('Tonalità applicata anche all\'elenco principale');
+      };
       pane.querySelector('[data-reset]').onclick = async () => {
-        if (ownSl){   // nel repertorio con tonalità proprie: torna al Tono dell'elenco principale
+        if (ownSl){   // nel repertorio/scaletta: torna al Tono dell'elenco principale
           await editSetlist(ownSl.id, x => { x.tones = { ...(x.tones || {}) }; delete x.tones[song.shareId]; });
           await refreshData(); render(); return;
         }
@@ -1281,7 +1291,7 @@ function renderSetlist(){
     const tags = (s.tags && s.tags.length) ? ' · ' + s.tags.map(esc).join(', ') : '';
     const sub = esc(s.artist||'—') + tags;
     const idx = isScaletta ? (sl.songIds.indexOf(s.id)) : i;
-    const kp = sl.ownKeys ? soundingKey({ ...s, transpose: effTranspose(s, sl.id) }) : '';
+    const kp = soundingKey({ ...s, transpose: effTranspose(s, sl.id) }) || s.key || '';
     return `
     <div class="card">
       ${isScaletta ? `<span class="posbadge">${i+1}</span>` : ''}
@@ -1307,12 +1317,10 @@ function renderSetlist(){
        ${canSearch ? searchBoxHtml('inslq', state.inSlQuery, 'Cerca in questo repertorio… (1 lettera = iniziale)') : ''}
        <div class="list" id="sl-list">${rowsHtml(shownSongs())}</div>
        <div class="sep"></div>
-       <label class="ownkeys-row"><input type="checkbox" id="ownkeys" ${sl.ownKeys ? 'checked' : ''}>
-         <span><b>Tonalità proprie</b> di ${thisWord}</span></label>
-       <p class="hint" style="margin:4px 2px 8px">${sl.ownKeys
-         ? `Aprendo un brano da qui, «Tono» cambia la tonalità <b>solo in ${thisWord}</b>; Reset torna a quella dell'elenco principale. Le pillole rosse sono le tonalità impostate qui.`
-         : `Attivalo per ${isScaletta ? 'una scaletta' : 'un repertorio'} con tonalità diverse (es. un'altra voce): il Tono dei brani aperti da qui varrà solo qui, l'elenco principale resta com'è.`}</p>
-       ${sl.ownKeys && songs.length ? `<div class="row" style="margin-bottom:8px">
+       <p class="hint" style="margin:4px 2px 8px"><b>Tonalità di ${thisWord}:</b> aprendo un brano da qui, «Tono» cambia la tonalità
+         <b>solo in ${thisWord}</b>; l'elenco principale resta com'è (lo cambi aprendo il brano dalla libreria, oppure con
+         «↦ anche nell'elenco»). Reset torna alla tonalità dell'elenco. Le pillole rosse sono le tonalità impostate qui.</p>
+       ${songs.length ? `<div class="row" style="margin-bottom:8px">
          <button class="btn small" data-slkeysexp="1">⬆︎ Esporta elenco</button>
          <button class="btn small" data-slkeysimp="1">⬇︎ Importa tonalità</button></div>` : ''}
        <div class="row"><button class="btn ghost danger small" data-delsl="1">Elimina ${kindWord}</button>
@@ -1350,11 +1358,6 @@ function renderSetlist(){
     await db.deleteSetlist(sl.id);
     if (shared){ try { await sync.deleteSetlistShared(sl.shareId, sl.name); } catch(e){ alert('Eliminato in locale, ma non sul cloud: ' + (e.message||e.code)); } }
     await refreshData(); state.view=backTo; render();
-  };
-  document.getElementById('ownkeys').onchange = async e => {
-    const on = e.target.checked;
-    await editSetlist(sl.id, x => { x.ownKeys = on; if (!x.tones) x.tones = {}; });
-    await refreshData(); render();
   };
   const ske = $app.querySelector('[data-slkeysexp]');
   if (ske) ske.onclick = () => {

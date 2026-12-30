@@ -90,6 +90,9 @@ scaricati sul dispositivo, **gira sempre offline**. La propagazione *automatica*
    (fragile e spesso vietato): si usa copia→incolla.
 
 ### Extra aggiunti in Fase 3
+- ✅ **Tonalità del repertorio sempre separate** (v56): senza spunta, il Tono cambiato aprendo un brano
+  da un repertorio/scaletta vale solo lì; l'elenco principale si cambia dalla libreria o con
+  «↦ anche nell'elenco».
 - ✅ **Tonalità proprie di un repertorio/scaletta** (v55): con la spunta, il Tono dei brani aperti da
   lì vale solo lì (es. un'altra cantante); l'elenco principale non cambia. Import/export delle
   tonalità del repertorio. Sul cloud: campi `ownKeys`/`tones` del repertorio (scritti con
