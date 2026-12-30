@@ -50,6 +50,7 @@ Per trovare il commit di una versione: `git log --oneline --grep="(v43)"`.
 
 | Versione | Data | Commit | Cosa cambia |
 |---|---|---|---|
+| v58 | 2026-12-30 | `PENDING58` | Enarmonia: tonalità sempre col nome abituale (Bbm, non A#m) e accordi coerenti |
 | v57 | 2026-12-30 | `0af68c0` | Elenchi di tonalità: titoli abbinati anche con accenti, apostrofi o artista diversi |
 | v56 | 2026-12-30 | `5e13127` | Il Tono cambiato in un repertorio/scaletta vale solo lì, sempre (senza spunta); «↦ anche nell'elenco» |
 | v55 | 2026-12-30 | `9b7b07d` | Tonalità proprie di un repertorio/scaletta (es. «mary & co»), con import/export delle tonalità |

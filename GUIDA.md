@@ -69,6 +69,11 @@ della ricerca), senza trascinare la pagina sotto.
 ## 4. Accordi, trasposizione, tempo
 - Accordi **ChordPro** allineati alle sillabe; righi solo-accordi (intro) resi come gli accordi inline.
 - **Trasposizione** (+/- semitoni) e **Capo**, con la tonalità mostrata.
+- **Enarmonia** (v58): la tonalità ha sempre il suo **nome abituale** — maggiori C Db D Eb E F F# G
+  Ab A Bb B, minori Cm C#m Dm Ebm Em Fm F#m Gm G#m Am Bbm Bm — e gli accordi la seguono (in Bbm si
+  leggono Bbm, Ebm, non A#m, D#m). Se il testo è scritto nell'enarmonico (es. A#m), si vede
+  riscritto anche senza trasporre. Gli accordi «presi in prestito» (Bb in La minore, D/F# in Fa)
+  restano come scritti.
 - **Pulsazione del tempo:** all'apertura un tondino batte il **BPM** per ~15s (parte a tempo
   anche un sostituto). Campo BPM per brano; tocca per ripetere.
 - **Pinch-to-zoom** a due dita per la dimensione del testo (anche gesto nativo iOS).

@@ -32,9 +32,10 @@ function shiftNote(note, semis, useFlats){
  * Traspone un singolo accordo (es. "C#m7/G#") di `semis` semitoni.
  * Mantiene la parte "qualità" (m7, sus4, add9, ...) invariata.
  */
-export function transposeChord(chord, semis, useFlats=false){
+export function transposeChord(chord, semis, useFlats=false, respell=false){
   if (!chord) return chord;
-  if (((semis % 12) + 12) % 12 === 0) return chord;
+  // respell (v58): anche senza trasporre, riscrive le note con diesis/bemolle della tonalità.
+  if (!respell && ((semis % 12) + 12) % 12 === 0) return chord;
   // supporta "N.C." e simili
   const m = chord.match(/^([A-G](?:#|b)?)(.*)$/);
   if (!m) return chord;

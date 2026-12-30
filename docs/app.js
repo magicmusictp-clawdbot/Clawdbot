@@ -1,19 +1,19 @@
 /* =========================================================================
    app.js — OFFsong: libreria accordi, repertori, modalità palco. Offline.
    ========================================================================= */
-import { parseSong, transposeChord, transposeKey, preferFlats, autoFormat, importOnSong, importText, toAnglo, italianChordToAnglo } from './chordpro.js';
+import { parseSong, transposeChord, transposeKey, preferFlats, noteToIndex, autoFormat, importOnSong, importText, toAnglo, italianChordToAnglo } from './chordpro.js';
 import * as db from './db.js';
 import qrcode from './vendor/qrcode.js';
 import * as sync from './sync.js';
 import { ENV, ENV_OFF_MESSAGE } from './firebase-config.js';
 import { songListExport, planBpm } from './bpm.js';
-import { planKeys, soundingKey } from './keys.js';
+import { planKeys, soundingKey, parseKeyName, keyLabel } from './keys.js';
 
 const $app = document.getElementById('app');
 
 /* Versione della build (deve combaciare con CACHE in sw.js). Mostrata nelle
    Impostazioni per essere sicuri di lavorare con la build corretta. */
-const APP_VERSION = 'v57';
+const APP_VERSION = 'v58';
 
 /* MODALITÀ PALCO (offline): l'app è servita dal "cervello" (telefono Android)
    via http://indirizzo-locale. In questo caso le notifiche viaggiano in locale
@@ -388,8 +388,30 @@ function renderSheet(song, slId){
   const capo = song.capo || 0;
   const total = transpose - capo;
   const recordKey = song.key || meta.key || '';
-  const targetKey = recordKey ? transposeKey(recordKey, total, false) : '';
+  // v58: la tonalità d'arrivo ha sempre il suo nome abituale (Bbm, Eb, Ab, Db… e F#, C#m, G#m),
+  // mai l'enarmonico (A#m, D#, G#…), e gli accordi seguono quel nome: diesis o bemolle.
+  const rk = parseKeyName(recordKey);
+  let targetKey = rk ? keyLabel(rk.root + total, rk.minor) : (recordKey ? transposeKey(recordKey, total, false) : '');
   const useFlats = targetKey ? preferFlats(targetKey) : false;
+  // Senza trasposizione gli accordi restano come scritti, TRANNE se il testo è scritto
+  // nell'enarmonico (es. A#m in un brano di Bbm): allora si riscrivono come la tonalità.
+  let respell = false;
+  if (rk && ((total % 12) + 12) % 12 === 0){
+    const tonicName = targetKey.replace(/m$/, '');
+    const rr = recordKey.trim().match(/^([A-G])(#|b)?/);           // tonica come è scritta nel brano
+    respell = !!rr && (rr[1] + (rr[2] || '')) !== tonicName;
+    if (!respell) for (const sec of parsed.sections){
+      for (const ln of sec.lines){
+        if (ln.type !== 'lyric') continue;
+        for (const p of ln.parts){
+          const m = p.chord && String(p.chord).match(/^\(?([A-G](?:#|b)?)/);
+          if (m && m[1] !== tonicName && noteToIndex(m[1]) === rk.root){ respell = true; break; }
+        }
+        if (respell) break;
+      }
+      if (respell) break;
+    }
+  }
 
   const secLabel = { chorus:'Ritornello', bridge:'Bridge', tab:'Tab', grid:'Griglia', verse:'' };
   let html = '';
@@ -412,14 +434,14 @@ function renderSheet(song, slId){
       if (ln.parts.some(p => p.chord) && ln.parts.every(p => !p.text || !p.text.trim())){
         let row = '';
         for (const p of ln.parts){
-          row += (p.chord ? transposeChord(p.chord, total, useFlats) : '') + (p.text || '');
+          row += (p.chord ? transposeChord(p.chord, total, useFlats, respell) : '') + (p.text || '');
         }
         html += `<div class="line chordrow"><span class="chordonly">${esc(row)}</span></div>`;
         continue;
       }
       let line = '<div class="line">';
       for (const p of ln.parts){
-        const ch = p.chord ? esc(transposeChord(p.chord, total, useFlats)) : '';
+        const ch = p.chord ? esc(transposeChord(p.chord, total, useFlats, respell)) : '';
         // Se la sillaba è vuota (accordo a fine riga o due accordi di fila),
         // uso uno spazio insecabile: così l'accordo resta SOPRA la riga, mai in linea.
         const lyr = (p.text == null || p.text === '') ? ' ' : p.text;

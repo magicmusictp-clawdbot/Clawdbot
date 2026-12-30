@@ -94,3 +94,13 @@ test('titoli scritti in modo diverso: accenti, apostrofi, punteggiatura, artista
   assert.deepEqual(p.apply.map(a => [a.id, a.transpose]), [['b1', 2], ['b2', 6], ['b4', 4], ['b5', 3]]);
   assert.deepEqual(p.same, ['QUANDO']); assert.equal(p.ambiguous.length, 1);
 });
+
+test('enarmonia: la tonalità d\'arrivo ha il nome abituale e gli accordi la seguono (v58)', async () => {
+  const { keyLabel } = await import('../../docs/keys.js');
+  const { transposeChord } = await import('../../docs/chordpro.js');
+  assert.equal(keyLabel(9 + 1, true), 'Bbm'); assert.equal(keyLabel(3, false), 'Eb'); assert.equal(keyLabel(8, false), 'Ab');
+  assert.equal(keyLabel(6, false), 'F#'); assert.equal(keyLabel(1, true), 'C#m'); assert.equal(keyLabel(8, true), 'G#m');
+  assert.equal(transposeChord('A#m', 0, true), 'A#m', 'senza riscrittura resta com\'è');
+  assert.equal(transposeChord('A#m7/G#', 0, true, true), 'Bbm7/Ab');
+  assert.equal(transposeChord('Am', 1, true), 'Bbm');
+});
